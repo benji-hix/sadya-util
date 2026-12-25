@@ -53,7 +53,7 @@ public struct CableAssessment: Codable, Hashable, Sendable {
         let running = [runningBps(p), t?.best].compactMap { $0 }.max()
         if let rated = m?.speed {
             var detail = "This is the rating stored in the cable's own chip."
-            if let running { detail += " The link is running at \(Rate.text(running)) right now, which can also be limited by the connected device." }
+            if let running, !p.active.contains(.cio) { detail += " The link is running at \(Rate.text(running)) right now, which can also be limited by the connected device." }
             return Speed(headline: rated.label, finding: Finding(.dataSpeed, rated.label, .read, detail), provenBps: running)
         }
         guard let running else {
@@ -63,7 +63,9 @@ public struct CableAssessment: Codable, Hashable, Sendable {
         if running > 480e6 {
             let v = "At least \(Rate.text(running))"
             return Speed(headline: v, finding: Finding(.dataSpeed, v, runningBps(p) == running ? .read : .measured,
-                "The link through this cable is running at this speed. The cable may be faster than the connected device can show."), provenBps: running)
+                p.active.contains(.cio)
+                    ? "The Mac's Thunderbolt controller reports this for the cable. The link itself may be running slower."
+                    : "The link through this cable is running at this speed. The cable may be faster than the connected device can show."), provenBps: running)
         }
         if let limit = p.device?.deviceLimitBitsPerSecond, limit > 480e6 {
             return Speed(headline: "Probably USB 2.0, 480 Mb/s", finding: Finding(.dataSpeed, "Probably 480 Mb/s", .inferred,
