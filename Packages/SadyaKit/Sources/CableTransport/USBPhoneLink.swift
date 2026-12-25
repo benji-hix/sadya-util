@@ -19,16 +19,24 @@ public enum USBPhoneError: Error, Sendable, Equatable {
     case disconnected
 }
 
+/// Every call opens its own connection to the phone and closes it when done.
+/// They throw `USBPhoneError`, or `CancellationError` when the task is cancelled.
 public enum USBPhoneLink {
+    private static let client = PhoneClient(connect: Usbmux().connect)
+
     /// iPhones attached by USB right now.
-    public static func phones() async throws -> [USBPhone] { throw USBPhoneError.serviceUnavailable }
+    public static func phones() async throws -> [USBPhone] { try await cancellable { _ in try Usbmux().phones() } }
     /// Checks that Sadya Util is open on the phone.
-    public static func hello(_ phone: USBPhone) async throws -> Wire.Hello { throw USBPhoneError.serviceUnavailable }
-    /// Times both directions. `progress` gets 0...1. Cancelling the task stops it.
+    public static func hello(_ phone: USBPhone) async throws -> Wire.Hello { try await client.hello(phone) }
+    /// Times both directions, phone to Mac first. `progress` gets 0...1 on a
+    /// background thread. Cancelling the task stops it.
     public static func measure(_ phone: USBPhone, secondsEachWay: Double = 3,
                                progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> SpeedMeasurement {
-        throw USBPhoneError.serviceUnavailable
+        try await client.measure(phone, seconds: secondsEachWay, progress: progress)
     }
-    public static func share(_ library: Wire.Library, with phone: USBPhone) async throws { throw USBPhoneError.serviceUnavailable }
+    /// Throws `Wire.WireError.tooLarge` if the library doesn't fit in one frame (1 MB).
+    public static func share(_ library: Wire.Library, with phone: USBPhone) async throws {
+        try await client.share(library, with: phone)
+    }
 }
 #endif
