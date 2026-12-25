@@ -119,7 +119,7 @@ public struct CableAssessment: Codable, Hashable, Sendable {
     private static func advice(_ p: PortSnapshot, _ m: CableMarker?, _ s: Speed) -> String? {
         if m?.speed != nil { return nil }
         if s.finding.evidence == .unknown { return "Connect the other end to your iPhone to test data speed." }
-        if s.finding.evidence == .inferred { return "Unplug it, flip one end over, and plug it in firmly. If the result stays the same, trust it." }
+        if s.finding.evidence == .inferred { return "Unplug one end, turn that plug over (180 degrees), and push it firmly back into the same device. If the result stays the same, the cable is the likely reason." }
         return nil
     }
 }
