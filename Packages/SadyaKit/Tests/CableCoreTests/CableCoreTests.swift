@@ -52,6 +52,11 @@ private func duo(_ link: Double) -> PortSnapshot.Device { .init(name: "iPhone Du
         #expect(a.headline == "At least 480 Mb/s")
         #expect(value(a, .video)?.evidence == .unknown)
     }
+    /// Seen for real with a watch charger.
+    @Test func slowDeviceProvesOnlyItsOwnSpeed() {
+        var p = port([.cc, .usb2]); p.device = .init(name: "USB device", linkBitsPerSecond: 12e6, deviceLimitBitsPerSecond: nil)
+        #expect(CableAssessment(port: p).headline == "At least 12 Mb/s")
+    }
     @Test func tenGigabitLinkIsAMinimum() {
         var p = port([.cc, .usb2, .usb3]); p.usb3Generation = 2; p.device = duo(10e9)
         let a = CableAssessment(port: p, measurement: .init(toPhoneBitsPerSecond: 3e9, fromPhoneBitsPerSecond: 4.2e9))

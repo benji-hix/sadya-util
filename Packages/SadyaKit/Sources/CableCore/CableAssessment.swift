@@ -71,6 +71,11 @@ public struct CableAssessment: Codable, Hashable, Sendable {
             return Speed(headline: "Probably USB 2.0, 480 Mb/s", finding: Finding(.dataSpeed, "Probably 480 Mb/s", .inferred,
                 "\(p.device!.name) can go faster, but the link settled at USB 2.0 speed. That usually means the cable lacks the fast wires. A loose plug can look the same."), provenBps: running)
         }
+        if running < 480e6 {
+            let v = "At least \(Rate.text(running))"
+            return Speed(headline: v, finding: Finding(.dataSpeed, v, .read,
+                "The connected device is slow, so it can't show what the cable can do. Try your iPhone instead."), provenBps: running)
+        }
         return Speed(headline: "At least 480 Mb/s", finding: Finding(.dataSpeed, "At least 480 Mb/s", .read,
             "The link is running at USB 2.0 speed, but the connected device may be the limit."), provenBps: running)
     }
