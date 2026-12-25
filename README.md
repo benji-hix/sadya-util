@@ -11,6 +11,16 @@ Connect a cable between a Mac and an iPhone. The Mac reads what its port reports
 - An iPhone app can't read cable details itself. The iPhone is the other end of the test and shows the Mac's results.
 - A cable with one end loose can't be detected.
 
+## Stay Awake
+
+Keeps an iPhone's screen on while you develop. Turn it on in the iPhone app and leave that screen showing.
+
+- iOS gives this control only to an app that is on the screen. When another app fills the screen, the iPhone locks as usual. For that, set Auto-Lock to Never in the iPhone's Settings, or add the debug-only code shown in the Mac app to the app you're building.
+- It starts off every time, and stops after 4 hours unless you choose another limit.
+- The screen goes dark after a minute, with small moving text, to protect the display.
+- It lets the iPhone lock if it gets hot, or if the battery reaches 20% while unplugged.
+- The iPhone stays unlocked while it is on, so anyone nearby can use it.
+
 ## Safety
 
 - The Mac app only reads values macOS already publishes. It installs no drivers, needs no administrator rights and changes no settings on the port, charger or cable.

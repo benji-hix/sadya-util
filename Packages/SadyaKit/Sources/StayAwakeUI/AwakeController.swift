@@ -45,13 +45,16 @@ final class AwakeController {
         UIDevice.current.isBatteryMonitoringEnabled = false
     }
 
+    /// Other tools use the same switch, so this repeats "on" at every refresh
+    /// but only says "off" when it was the one holding the screen.
     private func apply() {
+        let id = ObjectIdentifier(self)
         if isOnScreen, session.state == .awake {
-            Self.holders.insert(ObjectIdentifier(self))
-        } else {
-            Self.holders.remove(ObjectIdentifier(self))
+            Self.holders.insert(id)
+            UIApplication.shared.isIdleTimerDisabled = true
+        } else if Self.holders.remove(id) != nil, Self.holders.isEmpty {
+            UIApplication.shared.isIdleTimerDisabled = false
         }
-        UIApplication.shared.isIdleTimerDisabled = !Self.holders.isEmpty
     }
 
     private func readConditions() -> PhoneConditions {
