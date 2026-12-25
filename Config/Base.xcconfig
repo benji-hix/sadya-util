@@ -1,0 +1,3 @@
+// Signing details stay out of the repository. Copy Local.example.xcconfig to
+// Local.xcconfig (ignored by git) and put your own team id there.
+#include? "Local.xcconfig"

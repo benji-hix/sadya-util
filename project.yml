@@ -1,0 +1,51 @@
+name: SadyaUtil
+options:
+  bundleIdPrefix: com.benjihix
+  deploymentTarget: { iOS: "26.0", macOS: "26.0" }
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+packages:
+  SadyaKit: { path: Packages/SadyaKit }
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    PRODUCT_BUNDLE_IDENTIFIER: com.benjihix.sadyautil
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_CFBundleDisplayName: Sadya Util
+targets:
+  SadyaUtilMac:
+    type: application
+    platform: macOS
+    sources: [Apps/Shared, Apps/Mac]
+    dependencies:
+      - { package: SadyaKit, product: SadyaCore }
+      - { package: SadyaKit, product: CableCore }
+      - { package: SadyaKit, product: CableTransport }
+      - { package: SadyaKit, product: CableMac }
+    settings:
+      base:
+        PRODUCT_NAME: Sadya Util
+        PRODUCT_MODULE_NAME: SadyaUtilMac
+        ENABLE_HARDENED_RUNTIME: YES
+  SadyaUtiliPhone:
+    type: application
+    platform: iOS
+    sources: [Apps/Shared, Apps/iPhone]
+    dependencies:
+      - { package: SadyaKit, product: SadyaCore }
+      - { package: SadyaKit, product: CableCore }
+      - { package: SadyaKit, product: CableTransport }
+    settings:
+      base:
+        PRODUCT_NAME: Sadya Util
+        PRODUCT_MODULE_NAME: SadyaUtiliPhone
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+schemes:
+  SadyaUtilMac: { build: { targets: { SadyaUtilMac: all } } }
+  SadyaUtiliPhone: { build: { targets: { SadyaUtiliPhone: all } } }
