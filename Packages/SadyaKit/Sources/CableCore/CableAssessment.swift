@@ -53,7 +53,7 @@ public struct CableAssessment: Codable, Hashable, Sendable {
         let running = [runningBps(p), t?.best].compactMap { $0 }.max()
         if let rated = m?.speed {
             var detail = "This is the rating stored in the cable's own chip."
-            if let running, !p.active.contains(.cio) { detail += " The link is running at \(Rate.text(running)) right now, which can also be limited by the connected device." }
+            if let running, !p.active.contains(.cio) { detail += " In this test the link ran at \(Rate.text(running)), which the connected device can also limit." }
             return Speed(headline: rated.label, finding: Finding(.dataSpeed, rated.label, .read, detail), provenBps: running)
         }
         guard let running else {
@@ -70,6 +70,11 @@ public struct CableAssessment: Codable, Hashable, Sendable {
         if let limit = p.device?.deviceLimitBitsPerSecond, limit > 480e6 {
             return Speed(headline: "Probably USB 2.0, 480 Mb/s", finding: Finding(.dataSpeed, "Probably 480 Mb/s", .inferred,
                 "\(p.device!.name) can go faster, but the link settled at USB 2.0 speed. That usually means the cable lacks the fast wires. A loose plug can look the same."), provenBps: running)
+        }
+        if running < 480e6 {
+            let v = "At least \(Rate.text(running))"
+            return Speed(headline: v, finding: Finding(.dataSpeed, v, .read,
+                "The connected device is slow, so it can't show what the cable can do. Try your iPhone instead."), provenBps: running)
         }
         return Speed(headline: "At least 480 Mb/s", finding: Finding(.dataSpeed, "At least 480 Mb/s", .read,
             "The link is running at USB 2.0 speed, but the connected device may be the limit."), provenBps: running)
@@ -119,7 +124,7 @@ public struct CableAssessment: Codable, Hashable, Sendable {
     private static func advice(_ p: PortSnapshot, _ m: CableMarker?, _ s: Speed) -> String? {
         if m?.speed != nil { return nil }
         if s.finding.evidence == .unknown { return "Connect the other end to your iPhone to test data speed." }
-        if s.finding.evidence == .inferred { return "Unplug it, flip one end over, and plug it in firmly. If the result stays the same, trust it." }
+        if s.finding.evidence == .inferred { return "Unplug one end, turn that plug over (180 degrees), and push it firmly back into the same device. If the result stays the same, the cable is the likely reason." }
         return nil
     }
 }
