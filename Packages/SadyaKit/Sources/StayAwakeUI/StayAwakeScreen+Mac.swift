@@ -14,6 +14,8 @@ public struct StayAwakeScreen: View {
     #endif
     """
 
+    static let property = #"@Environment(\.scenePhase) private var scenePhase"#
+
     public init() {}
 
     public var body: some View {
@@ -23,11 +25,13 @@ public struct StayAwakeScreen: View {
             }
             Section("While your own app is on the screen") {
                 Text("Add this to the top view of the app you're building. It keeps the screen on in debug builds only, so it never reaches your users.")
-                Text(Self.snippet)
+                Text(verbatim: Self.snippet)
                     .font(.body.monospaced())
                     .textSelection(.enabled)
-                Text("The view also needs: @Environment(\\.scenePhase) private var scenePhase")
-                    .foregroundStyle(.secondary)
+                Text("The view also needs this property:")
+                Text(verbatim: Self.property)
+                    .font(.body.monospaced())
+                    .textSelection(.enabled)
                 Button(copied ? "Copied" : "Copy code") {
                     NSPasteboard.general.clearContents()
                     copied = NSPasteboard.general.setString(Self.snippet, forType: .string)

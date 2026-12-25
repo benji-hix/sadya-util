@@ -118,11 +118,11 @@ private struct DimmedClock: View {
                 )
             }
         }
-        .background(Color.black.ignoresSafeArea())
-        .contentShape(Rectangle())
-        .onTapGesture(perform: wake)
+        .allowsHitTesting(false)
+        // Takes the taps, so the strips beside the safe area work too.
+        .background { Color.black.ignoresSafeArea().onTapGesture(perform: wake) }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits([.isButton, .isModal])
         .accessibilityAction(.default, wake)
     }
 }
