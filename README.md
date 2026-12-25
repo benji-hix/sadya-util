@@ -25,7 +25,7 @@ Keeps an iPhone's screen on while you develop. Turn it on in the iPhone app and 
 
 - The Mac app only reads values macOS already publishes. It installs no drivers, needs no administrator rights and changes no settings on the port, charger or cable.
 - Speed tests last at most 5 seconds each way and use memory only. Test data is never saved.
-- The iPhone app accepts connections over USB only, not from the network, and only while it is open.
+- The iPhone app listens only while it is open, and nothing on a network can reach it.
 
 ## Build
 
