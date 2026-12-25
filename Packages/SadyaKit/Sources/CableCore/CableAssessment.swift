@@ -53,7 +53,7 @@ public struct CableAssessment: Codable, Hashable, Sendable {
         let running = [runningBps(p), t?.best].compactMap { $0 }.max()
         if let rated = m?.speed {
             var detail = "This is the rating stored in the cable's own chip."
-            if let running, !p.active.contains(.cio) { detail += " The link is running at \(Rate.text(running)) right now, which can also be limited by the connected device." }
+            if let running, !p.active.contains(.cio) { detail += " In this test the link ran at \(Rate.text(running)), which the connected device can also limit." }
             return Speed(headline: rated.label, finding: Finding(.dataSpeed, rated.label, .read, detail), provenBps: running)
         }
         guard let running else {
