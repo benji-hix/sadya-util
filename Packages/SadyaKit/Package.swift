@@ -19,7 +19,8 @@ let package = Package(
         // Keeping an iPhone's screen on: when to hold it on, when to let go.
         .target(name: "StayAwakeCore"),
         // The Stay Awake screen for each app.
-        .target(name: "StayAwakeUI", dependencies: ["StayAwakeCore"]),
+        .target(name: "StayAwakeUI", dependencies: ["StayAwakeCore", "SadyaCore"]),
+        .testTarget(name: "SadyaCoreTests", dependencies: ["SadyaCore"]),
         .testTarget(name: "StayAwakeCoreTests", dependencies: ["StayAwakeCore"]),
         .testTarget(name: "CableCoreTests", dependencies: ["CableCore"]),
         .testTarget(name: "CableTransportTests", dependencies: ["CableTransport", "CableCore"]),
