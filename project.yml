@@ -41,16 +41,22 @@ targets:
     type: application
     platform: iOS
     sources: [Apps/Shared, Apps/iPhone]
+    entitlements:
+      path: Apps/iPhone/SadyaUtil.entitlements
+      properties:
+        com.apple.developer.nfc.readersession.formats: [TAG]
     dependencies:
       - { package: SadyaKit, product: SadyaCore }
       - { package: SadyaKit, product: StayAwakeUI }
       - { package: SadyaKit, product: CableCore }
       - { package: SadyaKit, product: CableTransport }
+      - { package: SadyaKit, product: TagCore }
     settings:
       base:
         PRODUCT_NAME: Sadya Util
         PRODUCT_MODULE_NAME: SadyaUtiliPhone
         TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_NFCReaderUsageDescription: Reads and writes the NFC tags you put on cables and devices.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight

@@ -21,6 +21,16 @@ Keeps an iPhone's screen on while you develop. Turn it on in the iPhone app and 
 - It lets the iPhone lock if it gets hot, or if the battery reaches 20% while unplugged.
 - The iPhone stays unlocked while it is on, so anyone nearby can use it.
 
+## NFC Tags
+
+Puts a note on an NFC tag, so you can stick it on a cable or device and scan it later. iPhone only, because Macs have no NFC reader.
+
+- A cable's tag holds its name, result, how the result is known, and the test date. If that cable's saved result is on the iPhone, the scan links to all of it.
+- Scan from inside the app. iOS opens an app from a tap alone only through a web link on a domain the developer controls, which this app doesn't use.
+- Before replacing anything already on a tag, it shows what is there and asks. After writing, it reads the tag back to check.
+- It never locks a tag, because that can't be undone.
+- Tags aren't private. Anyone with a phone can read one.
+
 ## Safety
 
 - The Mac app only reads values macOS already publishes. It installs no drivers, needs no administrator rights and changes no settings on the port, charger or cable.
@@ -28,6 +38,8 @@ Keeps an iPhone's screen on while you develop. Turn it on in the iPhone app and 
 - The iPhone app listens only while it is open, and nothing on a network can reach it.
 
 ## Build
+
+The iPhone app uses NFC Tag Reading, which needs a paid Apple developer account with that capability turned on for the app's ID.
 
 Needs a current Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
@@ -39,4 +51,4 @@ swift test --package-path Packages/SadyaKit
 
 ## Adding a tool
 
-Add a case to `Utility` in `Packages/SadyaKit/Sources/SadyaCore`, then give it a screen in each app's `UtilityScreen`.
+Add a case to `Utility` in `Packages/SadyaKit/Sources/SadyaCore`, then give it a screen in each app's `UtilityScreen`. A tool for one platform only goes inside `#if os(...)`, as NFC Tags does.

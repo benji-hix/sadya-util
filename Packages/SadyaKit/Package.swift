@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "SadyaKit",
     platforms: [.macOS("26.0"), .iOS("26.0")],
-    products: ["SadyaCore", "CableCore", "CableTransport", "CableMac", "StayAwakeUI"].map { .library(name: $0, targets: [$0]) }
+    products: ["SadyaCore", "CableCore", "CableTransport", "CableMac", "StayAwakeUI", "TagCore"].map { .library(name: $0, targets: [$0]) }
         + [.executable(name: "sadya-probe", targets: ["sadya-probe"])],
     targets: [
         // The list of utilities. No dependency on any one utility.
@@ -20,6 +20,9 @@ let package = Package(
         .target(name: "StayAwakeCore"),
         // The Stay Awake screen for each app.
         .target(name: "StayAwakeUI", dependencies: ["StayAwakeCore", "SadyaCore"]),
+        // What goes on an NFC tag, and when it is safe to write. No radio code.
+        .target(name: "TagCore", dependencies: ["CableCore"]),
+        .testTarget(name: "TagCoreTests", dependencies: ["TagCore", "CableCore"]),
         .testTarget(name: "SadyaCoreTests", dependencies: ["SadyaCore"]),
         .testTarget(name: "StayAwakeCoreTests", dependencies: ["StayAwakeCore"]),
         .testTarget(name: "CableCoreTests", dependencies: ["CableCore"]),
