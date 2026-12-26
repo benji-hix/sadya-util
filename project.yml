@@ -26,12 +26,14 @@ targets:
     dependencies:
       - { package: SadyaKit, product: SadyaCore }
       - { package: SadyaKit, product: StayAwakeUI }
+      - { package: SadyaKit, product: NetworkUI }
       - { package: SadyaKit, product: CableCore }
       - { package: SadyaKit, product: CableTransport }
       - { package: SadyaKit, product: CableMac }
     settings:
       base:
         PRODUCT_NAME: Sadya Util
+        INFOPLIST_FILE: Config/Info.plist
         PRODUCT_MODULE_NAME: SadyaUtilMac
         ENABLE_HARDENED_RUNTIME: YES
         # Off because the sandbox blocks macOS's own USB service for iPhones.
@@ -44,11 +46,13 @@ targets:
     dependencies:
       - { package: SadyaKit, product: SadyaCore }
       - { package: SadyaKit, product: StayAwakeUI }
+      - { package: SadyaKit, product: NetworkUI }
       - { package: SadyaKit, product: CableCore }
       - { package: SadyaKit, product: CableTransport }
     settings:
       base:
         PRODUCT_NAME: Sadya Util
+        INFOPLIST_FILE: Config/Info.plist
         PRODUCT_MODULE_NAME: SadyaUtiliPhone
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES

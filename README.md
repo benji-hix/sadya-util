@@ -21,11 +21,23 @@ Keeps an iPhone's screen on while you develop. Turn it on in the iPhone app and 
 - It lets the iPhone lock if it gets hot, or if the battery reaches 20% while unplugged.
 - The iPhone stays unlocked while it is on, so anyone nearby can use it.
 
+## Network Toolkit
+
+The same four tools on the Mac and the iPhone:
+
+- **Devices** lists what is on your network, with names and services when a device shares them.
+- **Ping** sends ten pings and shows how many came back, and how fast.
+- **DNS** shows a name's A, AAAA, CNAME, MX, NS and TXT records, or the name behind an address.
+- **Ports** checks whether up to 100 TCP ports on one device are open.
+
+Both apps ask for Local Network access the first time. A device that is asleep or ignores pings can be missing from the list, and hardware (MAC) addresses aren't shown because Apple doesn't let apps read them. iOS lets an app look only for services it names in advance, so the list of types is in `Config/Info.plist` and `BonjourTypes.swift`; a test keeps them the same.
+
 ## Safety
 
-- The Mac app only reads values macOS already publishes. It installs no drivers, needs no administrator rights and changes no settings on the port, charger or cable.
+- For cables, the Mac app only reads values macOS already publishes. It installs no drivers, needs no administrator rights and changes no settings on the port, charger or cable.
 - Speed tests last at most 5 seconds each way and use memory only. Test data is never saved.
-- The iPhone app listens only while it is open, and nothing on a network can reach it.
+- The iPhone app listens for the cable test only while it is open, and nothing on a network can reach it.
+- The Network Toolkit sends traffic only after you start a tool, and stops when you leave its screen. A scan covers your own network, at most 1,024 addresses, and doesn't open ports. Results stay on the device and aren't saved.
 
 ## Build
 

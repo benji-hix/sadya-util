@@ -3,24 +3,28 @@
 public enum Utility: String, CaseIterable, Identifiable, Sendable {
     case cableTester
     case stayAwake
+    case networkToolkit
 
     public var id: String { rawValue }
     public var title: String {
         switch self {
         case .cableTester: "Cable Tester"
         case .stayAwake: "Stay Awake"
+        case .networkToolkit: "Network Toolkit"
         }
     }
     public var summary: String {
         switch self {
         case .cableTester: "Find out what a USB-C cable can do"
         case .stayAwake: "Keep an iPhone's screen on while you develop"
+        case .networkToolkit: "Ping, DNS, ports and the devices on your network"
         }
     }
     public var symbol: String {
         switch self {
         case .cableTester: "cable.connector"
         case .stayAwake: "sun.max"
+        case .networkToolkit: "network"
         }
     }
 }
