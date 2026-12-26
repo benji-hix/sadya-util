@@ -1,4 +1,5 @@
 import CableCore
+import DeviceCheckUI
 import SadyaCore
 import StayAwakeUI
 import SwiftUI
@@ -66,6 +67,7 @@ private struct UtilityScreen: View {
         switch utility {
         case .cableTester: PhoneCableScreen(model: cables)
         case .stayAwake: StayAwakeScreen()
+        case .deviceCheck: DeviceCheckScreen()
         }
     }
 }

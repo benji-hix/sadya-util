@@ -21,6 +21,17 @@ Keeps an iPhone's screen on while you develop. Turn it on in the iPhone app and 
 - It lets the iPhone lock if it gets hot, or if the battery reaches 20% while unplugged.
 - The iPhone stays unlocked while it is on, so anyone nearby can use it.
 
+## Device Check
+
+Walks through a device you're buying, repairing or handing out, then gives you a short report to share.
+
+- **iPhone:** screen colors, touch, loudspeaker, earpiece, each microphone, movement sensors, air pressure and proximity. On iPhone Duo it also checks both screens and the hinge.
+- **Mac:** each display, the left and right speakers, and the built-in microphone.
+- Every result says whether the app **measured** it or it was **your call**, such as whether a color looked even.
+- It never changes the brightness or volume. Test sounds are short and quiet, and play only through built-in speakers, never headphones.
+- Microphone sound is measured as it arrives and never saved. The report has the model and system version, but no device name or serial number.
+- Apps can't read battery health or repair history. Those are in the iPhone's Settings.
+
 ## Safety
 
 - The Mac app only reads values macOS already publishes. It installs no drivers, needs no administrator rights and changes no settings on the port, charger or cable.
