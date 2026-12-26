@@ -1,4 +1,5 @@
 import CableCore
+import NetworkUI
 import SadyaCore
 import StayAwakeUI
 import SwiftUI
@@ -33,13 +34,19 @@ struct SadyaUtilMacApp: App {
 
 private struct Home: View {
     let cables: CableTesterModel
-    @State private var selection: Utility? = Utility.allCases.first
+    @State private var selection: Utility? = Self.startSelection
+
+    private static var startSelection: Utility? {
+        #if DEBUG
+        // `-open networkToolkit` starts on that tool.
+        if let utility = UserDefaults.standard.string(forKey: "open").flatMap(Utility.init) { return utility }
+        #endif
+        return Utility.allCases.first
+    }
 
     var body: some View {
         NavigationSplitView {
-            List(Utility.allCases, selection: $selection) { utility in
-                Label(utility.title, systemImage: utility.symbol).help(utility.summary)
-            }
+            ToolSidebar(selection: $selection)
             .navigationSplitViewColumnWidth(min: 170, ideal: 200)
         } detail: {
             if let selection {
@@ -66,6 +73,7 @@ private struct UtilityScreen: View {
                 }
         case .stayAwake:
             StayAwakeScreen()
+        case .networkToolkit: NetworkToolkitScreen()
         }
     }
 }
