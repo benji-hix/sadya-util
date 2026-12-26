@@ -118,7 +118,7 @@ public struct CheckSheet: Sendable {
     public mutating func setItems(_ new: [CheckItem], keepingFinished: Bool = false) {
         let kept = keepingFinished ? items.filter { results[$0] != nil && !new.contains($0) } : []
         items = CheckItem.Group.allCases.flatMap { group in (new + kept).filter { $0.group == group } }
-        results = results.filter { new.contains($0.key) }
+        results = results.filter { items.contains($0.key) }
     }
 
     public mutating func record(_ result: CheckResult, for item: CheckItem) {
