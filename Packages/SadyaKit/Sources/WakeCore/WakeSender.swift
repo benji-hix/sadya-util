@@ -35,13 +35,14 @@ public struct WakeSender: Sendable {
     var send: @Sendable ([UInt8], IPv4Address, UInt32) -> SendOutcome = { sendPacket($0, to: $1, port: port, interface: $2) }
     /// UDP can lose packets, so a broadcast that works goes out this many times.
     var tries = 4
-    /// Used until broadcasts get through. It leaves time to answer the Local
-    /// Network question, and for the system to notice that nothing answers at
-    /// the saved IP address, which takes it a few seconds.
+    /// Used while nothing gets out, which leaves time to answer the Local Network question.
     var patientTries = 12
+    /// Accepted packets to the IP address before believing them. The system
+    /// takes a few seconds to notice that nothing answers there.
+    var addressTries = 7
     var pause: Duration = .seconds(1)
     /// Nothing goes out later than this, even if iOS paused the app meanwhile.
-    var timeLimit: Duration = .seconds(20)
+    var timeLimit: Duration = .seconds(30)
 
     public init() {}
 
@@ -50,36 +51,50 @@ public struct WakeSender: Sendable {
         let end = clock.now + timeLimit
         var broadcast, direct: SendOutcome?
         var isNearby = address.map { _ in false }
-        var goodBroadcasts = 0
+        var goodBroadcasts = 0, accepted = 0
 
-        for attempt in 0..<max(tries, patientTries) {
+        for attempt in 0..<(max(tries, patientTries) + addressTries) {
             if attempt > 0 {
                 try await Task.sleep(for: pause)
                 guard clock.now < end else { break }
             }
-            // Without a network or an address, waiting longer can't help.
-            if goodBroadcasts >= tries || (attempt >= tries && broadcast == nil && direct == nil) { break }
+            if goodBroadcasts >= tries || accepted >= addressTries { break }
+            // Nothing got out: waiting helps only if an answer may still come.
+            if accepted == 0, attempt >= patientTries { break }
+            if attempt >= tries, direct == .failed(EHOSTDOWN) || (broadcast == nil && direct == nil) { break }
 
             let networks = networks()
-            let home = address.flatMap { address in networks.first { $0.contains(address) } }
-            if home != nil { isNearby = true }
+            let homes = networks.filter { network in address.map(network.contains) ?? false }
+            if !homes.isEmpty, isNearby == false {
+                // Earlier packets went to other networks, so they don't count.
+                isNearby = true
+                (broadcast, direct) = (nil, nil)
+                (goodBroadcasts, accepted) = (0, 0)
+            }
 
             let results = networks.map { (network: $0, outcome: send(mac.magicPacket, $0.broadcast, $0.interface)) }
             // If we know which network the computer is on, only that one counts.
-            let relevant = results.filter { home == nil || $0.network == home }.map(\.outcome)
+            let relevant = results.filter { isNearby == true ? homes.contains($0.network) : !$0.network.isBridge }.map(\.outcome)
             if relevant.contains(.sent) {
                 broadcast = .sent
                 goodBroadcasts += 1
-            } else if broadcast != .sent {
-                broadcast = relevant.first
+            } else if broadcast != .sent, let failure = relevant.first {
+                broadcast = failure
             }
 
-            if let address {
-                // Its own network's interface, so a VPN can't take the packet.
-                let outcome = send(mac.magicPacket, address, home?.interface ?? 0)
+            // Leaves by the computer's own network, so cellular or a VPN can't take it.
+            if let address, !homes.isEmpty || isNearby == false {
+                let outcomes = (homes.isEmpty ? [0] : homes.map(\.interface)).map { send(mac.magicPacket, address, $0) }
+                if outcomes.contains(.sent) { accepted += 1 }
                 // After "host down" the system accepts packets again while it
-                // looks once more, so a later success means nothing.
-                if direct != .failed(EHOSTDOWN) { direct = outcome }
+                // looks once more, so that error stands.
+                if direct != .failed(EHOSTDOWN) {
+                    if outcomes.contains(.sent) {
+                        direct = .sent
+                    } else if direct != .sent || outcomes.contains(.failed(EHOSTDOWN)) {
+                        direct = outcomes.contains(.failed(EHOSTDOWN)) ? .failed(EHOSTDOWN) : outcomes.first
+                    }
+                }
             }
         }
         return WakeReport(broadcast: broadcast, direct: direct, isAddressNearby: isNearby)

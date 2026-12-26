@@ -99,7 +99,7 @@ private func makeSender(_ networks: [JoinedNetwork], tries: Int = 1, patient: In
         to == home.broadcast ? .failed(EACCES) : .sent
     }
     #expect(try await sender.wake(mac, at: IPv4Address("192.0.2.7")).direct == .sent)
-    #expect(wire.log.count == 12)
+    #expect(wire.log.count == 14) // seven rounds, because accepted isn't believed at once
     let (late, _) = makeSender([home], tries: 2, patient: 6) { to, count in
         to == home.broadcast ? .failed(EACCES) : count == 6 ? .failed(EHOSTDOWN) : .sent
     }
@@ -111,6 +111,39 @@ private func makeSender(_ networks: [JoinedNetwork], tries: Int = 1, patient: In
     let (sender, _) = makeSender([other, home]) { to, _ in to == other.broadcast ? .sent : .failed(ENETDOWN) }
     #expect(try await sender.wake(mac, at: IPv4Address("192.0.2.7")).broadcast == .failed(ENETDOWN))
     #expect(try await sender.wake(mac, at: nil).broadcast == .sent)
+}
+
+@Test func bridgeAloneIsNotTheWholeNetwork() async throws {
+    let bridge = JoinedNetwork(interface: 9, address: IPv4Address("198.51.100.1")!, mask: 0xFFFF_FF00, isBridge: true)
+    let (sender, wire) = makeSender([bridge]) { _, _ in .sent }
+    #expect(try await sender.wake(mac, at: nil).broadcast == nil)
+    #expect(try await sender.wake(mac, at: IPv4Address("198.51.100.7")).broadcast == .sent)
+    #expect(!wire.log.isEmpty)
+}
+
+@Test func eitherAdapterOnTheSameNetworkCounts() async throws {
+    let second = JoinedNetwork(interface: 7, address: IPv4Address("192.0.2.11")!, mask: 0xFFFF_FF00)
+    let wire = Wire()
+    var (sender, _) = makeSender([home, second]) { _, _ in .sent }
+    sender.send = { _, to, interface in _ = wire.record(to, interface); return interface == 7 ? .sent : .failed(ENETDOWN) }
+    #expect(try await sender.wake(mac, at: IPv4Address("192.0.2.7")) == WakeReport(broadcast: .sent, direct: .sent, isAddressNearby: true))
+}
+
+@Test func packetsBeforeTheRightNetworkJoinedDoNotCount() async throws {
+    let other = JoinedNetwork(interface: 7, address: IPv4Address("198.51.100.9")!, mask: 0xFFFF_FF00)
+    let rounds = Wire()
+    var (sender, _) = makeSender([], tries: 3, patient: 5) { to, _ in to == other.broadcast ? .sent : .failed(ENETDOWN) }
+    sender.networks = { rounds.record(home.address, 0) == 1 ? [other] : [other, home] }
+    let report = try await sender.wake(mac, at: IPv4Address("192.0.2.7"))
+    #expect(report == WakeReport(broadcast: .failed(ENETDOWN), direct: .failed(ENETDOWN), isAddressNearby: true))
+}
+
+@Test func neverSendsToTheAddressAwayFromItsNetwork() async throws {
+    let rounds = Wire()
+    var (sender, wire) = makeSender([], tries: 2, patient: 5) { _, _ in .failed(EHOSTUNREACH) }
+    sender.networks = { rounds.record(home.address, 0) == 1 ? [home] : [] }
+    #expect(try await !sender.wake(mac, at: IPv4Address("192.0.2.7")).wasSent)
+    #expect(wire.log.allSatisfy { $0.interface == 4 })
 }
 
 @Test func nothingGoesOutAfterTheTimeLimit() async throws {

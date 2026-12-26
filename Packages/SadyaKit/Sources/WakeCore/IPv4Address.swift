@@ -41,13 +41,15 @@ struct JoinedNetwork: Equatable, Sendable {
     let interface: UInt32
     let address: IPv4Address
     let mask: UInt32
+    /// Virtual machines and Internet Sharing use bridges, and nothing says
+    /// which. Packets go there too, but success there alone proves little.
+    var isBridge = false
 
     var broadcast: IPv4Address { IPv4Address(value: address.value | ~mask) }
     func contains(_ other: IPv4Address) -> Bool { other.value & mask == address.value & mask }
 
-    /// Joined Wi-Fi and Ethernet networks. Leaves out cellular, VPN, the bridges
-    /// virtual machines use, and self-assigned 169.254 addresses, which mean
-    /// there is no real network.
+    /// Leaves out cellular, VPN, and self-assigned 169.254 addresses, which
+    /// mean there is no real network.
     static func current() -> [JoinedNetwork] {
         var list: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&list) == 0 else { return [] }
@@ -58,8 +60,8 @@ struct JoinedNetwork: Equatable, Sendable {
             guard flags & IFF_UP != 0, flags & IFF_RUNNING != 0, flags & IFF_BROADCAST != 0, flags & (IFF_LOOPBACK | IFF_POINTOPOINT) == 0,
                   mask != 0, mask != .max, address >> 16 != 0xA9FE else { return nil }
             let name = String(cString: entry.ifa_name)
-            guard !["bridge", "vmnet"].contains(where: name.hasPrefix) else { return nil }
-            return JoinedNetwork(interface: if_nametoindex(entry.ifa_name), address: IPv4Address(value: address), mask: mask)
+            return JoinedNetwork(interface: if_nametoindex(entry.ifa_name), address: IPv4Address(value: address), mask: mask,
+                                 isBridge: ["bridge", "vmnet"].contains(where: name.hasPrefix))
         }
     }
 
