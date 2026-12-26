@@ -8,6 +8,7 @@ struct AudioProblem: Error, Equatable {
     let message: String
     static let headphones = AudioProblem(message: "Sound isn't going to the built-in speaker. Disconnect headphones and other audio devices, then try again. Nothing was played.")
     static let interrupted = AudioProblem(message: "Stopped, because the sound moved to another device.")
+    static let interruptedMicrophone = AudioProblem(message: "Something else took over the microphone, such as a call. Try again when it's free.")
     static let externalMicrophone = AudioProblem(message: "The built-in microphone isn't in use. Disconnect other microphones or headsets, then try again.")
     static let denied = AudioProblem(message: "Sadya Util isn't allowed to use the microphone. You can change that in Settings, under Privacy & Security.")
     /// iOS chose another microphone than the one asked for.
@@ -147,6 +148,18 @@ final class Listener {
         self.engine = engine
         self.stream = continuation
         return stream
+    }
+
+    /// What went wrong since listening began, such as a call or a headset.
+    var interruption: AudioProblem? {
+        guard let engine else { return .interruptedMicrophone }
+        #if os(iOS)
+        let inputs = AVAudioSession.sharedInstance().currentRoute.inputs
+        let isBuiltIn = !inputs.isEmpty && inputs.allSatisfy { $0.portType == .builtInMic }
+        #else
+        let isBuiltIn = MacAudio.inputIsBuiltIn
+        #endif
+        return isBuiltIn ? (engine.isRunning ? nil : .interruptedMicrophone) : .externalMicrophone
     }
 
     func stop() {

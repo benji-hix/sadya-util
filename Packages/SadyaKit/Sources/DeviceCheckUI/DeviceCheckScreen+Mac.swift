@@ -25,6 +25,10 @@ public struct DeviceCheckScreen: View {
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
                 model.setItems(Self.items, keepingFinished: true)
             }
+            .onChange(of: model.sheet.results.isEmpty) { _, isEmpty in
+                // Displays that were kept only for their result can go now.
+                if isEmpty { model.setItems(Self.items) }
+            }
     }
 }
 
@@ -46,21 +50,30 @@ struct Display {
     let surface: Surface
 
     /// The number each external display got when it was first seen, so a
-    /// result never moves to another display when one is unplugged.
-    @MainActor private static var numbers: [String: Int] = [:]
+    /// result never moves to another display when one is unplugged. Identical
+    /// displays can share a UUID, so a connected display's ID comes first.
+    @MainActor private static var known: [(id: CGDirectDisplayID, uuid: String, number: Int)] = []
+
+    @MainActor private static func number(for id: CGDirectDisplayID, connected: Set<CGDirectDisplayID>) -> Int {
+        let uuid = CGDisplayCreateUUIDFromDisplayID(id).map { CFUUIDCreateString(nil, $0.takeRetainedValue()) as String } ?? "display \(id)"
+        if let same = known.first(where: { $0.id == id && $0.uuid == uuid }) { return same.number }
+        // Reconnected under a new ID, as long as there's only one it could be.
+        let candidates = known.indices.filter { known[$0].uuid == uuid }
+        if candidates.count == 1, !connected.contains(known[candidates[0]].id) {
+            known[candidates[0]].id = id
+            return known[candidates[0]].number
+        }
+        known.append((id, uuid, known.count + 1))
+        return known.count
+    }
 
     @MainActor static var all: [Display] {
-        var seen: Set<String> = []
-        return NSScreen.screens.map { screen in
-            let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
-            if let number, CGDisplayIsBuiltin(number) != 0 { return Display(screen: screen, surface: .builtIn) }
-            var key = number.flatMap { CGDisplayCreateUUIDFromDisplayID($0)?.takeRetainedValue() }
-                .map { CFUUIDCreateString(nil, $0) as String } ?? "display \(number ?? 0)"
-            // Two displays that claim to be the same one.
-            if !seen.insert(key).inserted { key += " \(number ?? 0)" }
-            let assigned = numbers[key] ?? numbers.count + 1
-            numbers[key] = assigned
-            return Display(screen: screen, surface: .external(assigned))
+        let screens = NSScreen.screens.compactMap { screen in
+            (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID).map { (screen, $0) }
+        }
+        let connected = Set(screens.map(\.1))
+        return screens.map { screen, id in
+            Display(screen: screen, surface: CGDisplayIsBuiltin(id) != 0 ? .builtIn : .external(number(for: id, connected: connected)))
         }
     }
 }
@@ -83,6 +96,9 @@ private struct MacColorCheck: View {
                 WideButton(title: "Show the colors again") { show() }
             } else {
                 WideButton(title: "Show the colors", prominent: true) { show() }
+                if isMissing {
+                    WideButton(title: "Can't test this now") { finish(.init(.couldNotTest, .measured, "The display wasn't connected.")) }
+                }
             }
         }
         .onDisappear { cover.close(.stopped) }

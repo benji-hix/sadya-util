@@ -39,6 +39,17 @@ struct CheckSheetTests {
         #expect(sheet.next(after: .screen(.external(2))) == .leftSpeaker)
     }
 
+    @Test func theCheckInProgressStaysWhenItsDisplayGoes() {
+        var sheet = CheckSheet(items: [.screen(.external(1)), .microphones])
+        sheet.setItems([.microphones], keepingFinished: true, active: .screen(.external(1)))
+        sheet.record(.init(.problem, .judged), for: .screen(.external(1)))
+        #expect(sheet.results.count == 1)
+        // Clearing, then listing what's connected, drops it.
+        sheet.clear()
+        sheet.setItems([.microphones])
+        #expect(sheet.items == [.microphones])
+    }
+
     @Test func desktopMacsGetOnlyWhatTheyHave() {
         #expect(CheckItem.mac(displays: [.external(1)], hasSpeaker: true, hasMicrophone: false) == [.screen(.external(1)), .loudspeaker])
         #expect(CheckItem.mac(displays: [], hasSpeaker: false, hasMicrophone: false).isEmpty)
@@ -125,12 +136,15 @@ struct JudgeTests {
         #expect(!microphone(room + [-30]).heard)
         // A steady hum is loud, but isn't a voice.
         #expect(!microphone([Float](repeating: -25, count: 40)).heard)
+        // Nor is steady noise after a quiet start.
+        #expect(!microphone([-80, -80, -90] + [Float](repeating: -50, count: 40)).heard)
+        #expect(!microphone([-80] + [Float](repeating: -50, count: 7)).heard)
     }
 
     @Test func deadMicrophoneHasNoSignal() {
         let dead = microphone([Float](repeating: -160, count: 40))
         #expect(!dead.hasSignal && !dead.heard)
-        #expect(microphone([-160, -80]).hasSignal)
+        #expect(microphone([-160, -160, -160, -80]).hasSignal)
     }
 
     @Test func decibels() {

@@ -114,9 +114,10 @@ public struct CheckSheet: Sendable {
 
     /// Keeps results for checks that are still on the list. With
     /// `keepingFinished`, checks that have a result stay on it too, so
-    /// unplugging a display doesn't lose what was found.
-    public mutating func setItems(_ new: [CheckItem], keepingFinished: Bool = false) {
-        let kept = keepingFinished ? items.filter { results[$0] != nil && !new.contains($0) } : []
+    /// unplugging a display doesn't lose what was found. So does `active`, the
+    /// one being checked now.
+    public mutating func setItems(_ new: [CheckItem], keepingFinished: Bool = false, active: CheckItem? = nil) {
+        let kept = keepingFinished ? items.filter { (results[$0] != nil || $0 == active) && !new.contains($0) } : []
         items = CheckItem.Group.allCases.flatMap { group in (new + kept).filter { $0.group == group } }
         results = results.filter { items.contains($0.key) }
     }

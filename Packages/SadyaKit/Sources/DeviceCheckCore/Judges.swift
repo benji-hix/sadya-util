@@ -7,12 +7,20 @@ public struct MicrophoneJudge: Sendable {
     static let rise: Float = 15
     static let quietest: Float = -55
     static let needed = 4
+    /// The first readings come from a microphone that is still starting up.
+    static let ignored = 3
+    /// Readings to hear before deciding how quiet the room is.
+    static let settled = 10
 
     private var levels: [Float] = []
+    private var count = 0
     public init() {}
 
     /// `level` is in dB below full scale.
-    public mutating func add(_ level: Float) { levels.append(max(level, -160)) }
+    public mutating func add(_ level: Float) {
+        count += 1
+        if count > Self.ignored { levels.append(max(level, -160)) }
+    }
 
     public var latest: Float? { levels.last }
 
@@ -21,7 +29,7 @@ public struct MicrophoneJudge: Sendable {
     /// Several readings clearly above the room's own noise.
     public var heard: Bool {
         let live = levels.filter { $0 > Self.silence }.sorted()
-        guard live.count >= Self.needed * 2 else { return false }
+        guard live.count >= Self.settled + Self.needed else { return false }
         let floor = live[live.count / 10]
         return live.count { $0 >= floor + Self.rise && $0 >= Self.quietest } >= Self.needed
     }

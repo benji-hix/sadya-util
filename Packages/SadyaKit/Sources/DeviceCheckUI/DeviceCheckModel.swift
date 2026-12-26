@@ -13,7 +13,7 @@ final class DeviceCheckModel {
     init(items: [CheckItem]) { sheet = CheckSheet(items: items) }
 
     func setItems(_ items: [CheckItem], keepingFinished: Bool = false) {
-        sheet.setItems(items, keepingFinished: keepingFinished)
+        sheet.setItems(items, keepingFinished: keepingFinished, active: active)
     }
 
     func startAll() { isWalking = true; active = sheet.next() }

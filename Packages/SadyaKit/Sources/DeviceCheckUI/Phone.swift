@@ -12,9 +12,8 @@ struct PhoneShape: Equatable {
     var isFullyOpen = false
     var degrees: Int?
     var fillsScreen = true
-
-    /// The screen the app is showing on.
-    var surface: Surface { hasHinge ? (isClosed ? .outer : .inner) : .only }
+    /// The screen the app is showing on, or nil when it isn't certain.
+    var surface: Surface? = .only
 }
 
 struct PhoneShapeReader: UIViewRepresentable {
@@ -26,6 +25,9 @@ struct PhoneShapeReader: UIViewRepresentable {
     final class Reader: UIView {
         var changed: (PhoneShape) -> Void = { _ in }
         private var shape = PhoneShape()
+        /// The inner screen's size, once seen with the phone fully open. A
+        /// phone opened a little may still be showing on its outer screen.
+        private static var innerSize: CGSize?
 
         init() {
             super.init(frame: .zero)
@@ -53,7 +55,13 @@ struct PhoneShapeReader: UIViewRepresentable {
             set(new)
         }
 
-        private func set(_ new: PhoneShape) {
+        private func set(_ reading: PhoneShape) {
+            var new = reading
+            if new.hasHinge {
+                let size = window?.windowScene?.screen.nativeBounds.size
+                if new.isFullyOpen, let size { Self.innerSize = size }
+                new.surface = new.isClosed ? .outer : new.isFullyOpen || (size != nil && size == Self.innerSize) ? .inner : nil
+            }
             guard new != shape else { return }
             shape = new
             // Not during a layout pass or a SwiftUI update.
@@ -62,24 +70,52 @@ struct PhoneShapeReader: UIViewRepresentable {
     }
 }
 
-/// Reports real touch points, including those between frames.
+/// Draws the squares and reports real touch points, including those between
+/// frames. Both use the screen's own fixed directions, so turning the phone
+/// doesn't lose progress.
 struct TouchReader: UIViewRepresentable {
+    let grid: TouchGrid?
+    let sized: (CGSize) -> Void
     let touched: ([CGPoint]) -> Void
     let lifted: () -> Void
 
     func makeUIView(context: Context) -> Pad {
         let pad = Pad()
         pad.isMultipleTouchEnabled = true
+        pad.contentMode = .redraw
+        pad.backgroundColor = .systemBackground
         pad.isAccessibilityElement = true
         pad.accessibilityLabel = "Touch area"
         pad.accessibilityTraits = .allowsDirectInteraction
         return pad
     }
-    func updateUIView(_ pad: Pad, context: Context) { pad.touched = touched; pad.lifted = lifted }
+    func updateUIView(_ pad: Pad, context: Context) {
+        pad.touched = touched
+        pad.lifted = lifted
+        pad.sized = sized
+        if pad.grid != grid { pad.grid = grid; pad.setNeedsDisplay() }
+    }
 
     final class Pad: UIView {
         var touched: ([CGPoint]) -> Void = { _ in }
         var lifted: () -> Void = {}
+        var sized: (CGSize) -> Void = { _ in }
+        var grid: TouchGrid?
+        private var screen: UIScreen? { window?.windowScene?.screen }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let size = screen?.fixedCoordinateSpace.bounds.size else { return }
+            DispatchQueue.main.async { [self] in sized(size) }
+        }
+
+        override func draw(_ rect: CGRect) {
+            guard let grid, let screen else { return }
+            for index in 0..<grid.count {
+                (grid.touched.contains(index) ? UIColor.systemGreen : .systemGray4).setFill()
+                UIRectFill(convert(grid.rect(index), from: screen.fixedCoordinateSpace).insetBy(dx: 1, dy: 1))
+            }
+        }
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { report(touches, event) }
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { report(touches, event) }
@@ -87,7 +123,9 @@ struct TouchReader: UIViewRepresentable {
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { liftIfDone(event) }
 
         private func report(_ touches: Set<UITouch>, _ event: UIEvent?) {
-            touched(touches.flatMap { event?.coalescedTouches(for: $0) ?? [$0] }.map { $0.preciseLocation(in: self) })
+            guard let screen else { return }
+            touched(touches.flatMap { event?.coalescedTouches(for: $0) ?? [$0] }
+                .map { convert($0.preciseLocation(in: self), to: screen.fixedCoordinateSpace) })
         }
         private func liftIfDone(_ event: UIEvent?) {
             let down = event?.allTouches?.contains { $0.phase != .ended && $0.phase != .cancelled } ?? false

@@ -233,14 +233,27 @@ struct MicrophoneCheck: View {
     private func hears(_ index: Int) async throws -> Bool {
         let levels = try listener.levels(microphone: index)
         defer { listener.stop() }
-        let deadline = Task { try await Task.sleep(for: Self.patience); listener.stop() }
-        defer { deadline.cancel() }
+        // Watches from the side, because a stopped microphone sends no readings.
+        let watch = Task { () -> AudioProblem? in
+            let end = ContinuousClock.now + Self.patience
+            while ContinuousClock.now < end, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(200))
+                if !Task.isCancelled, let problem = listener.interruption { listener.stop(); return problem }
+            }
+            if !Task.isCancelled { listener.stop() }
+            return nil
+        }
+        defer { watch.cancel() }
         var judge = MicrophoneJudge()
         for await reading in levels {
             judge.add(reading)
             level = reading
-            if judge.heard { return true }
+            if judge.heard {
+                if let problem = listener.interruption { throw problem }
+                return true
+            }
         }
+        if !Task.isCancelled, let problem = await watch.value { throw problem }
         return false
     }
 

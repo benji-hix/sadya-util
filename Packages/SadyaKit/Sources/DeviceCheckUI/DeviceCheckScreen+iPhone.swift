@@ -43,7 +43,7 @@ private struct PhoneCheck: View {
         if let wanted = item.surface, wanted != shape.surface, wanted != .only {
             page(CheckPage(title: item.title, text: wanted == .outer
                 ? "Close the iPhone to check its outer screen. The check carries on there."
-                : "Open the iPhone to check its inner screen. The check carries on there.") {} actions: {
+                : "Open the iPhone all the way to check its inner screen. The check carries on there.") {} actions: {
                 WideButton(title: "Skip for now", action: skip)
             })
         } else if item.surface != nil, !shape.fillsScreen {
@@ -158,25 +158,14 @@ private struct TouchCheck: View {
     @State private var lifts = 0
 
     var body: some View {
-        GeometryReader { area in
-            ZStack {
-                Canvas { context, _ in
-                    guard let grid else { return }
-                    for index in 0..<grid.count {
-                        let box = Path(grid.rect(index).insetBy(dx: 1, dy: 1))
-                        context.fill(box, with: .color(grid.touched.contains(index) ? .green : .gray.opacity(0.35)))
-                    }
-                }
-                .accessibilityHidden(true)
-                TouchReader(touched: touch, lifted: { lifts += 1 })
-                if isPaused { card }
-            }
-            .onChange(of: area.size, initial: true) { _, size in
-                // A new shape needs a new start: old cells don't match it.
+        ZStack {
+            TouchReader(grid: grid, sized: { size in
+                // Another screen needs a new start. Turning the phone doesn't.
                 if grid?.size != size { grid = TouchGrid(size: size); isPaused = true }
-            }
+            }, touched: touch, lifted: { lifts += 1 })
+            .ignoresSafeArea()
+            if isPaused { card }
         }
-        .ignoresSafeArea()
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .defersSystemGestures(on: .all)
@@ -323,16 +312,18 @@ private struct HingeCheck: View {
     @State private var judge = HingeJudge()
 
     var body: some View {
-        CheckPage(title: "Hinge", text: "Open the iPhone all the way, then close it, gently and in any order. Feel for grinding or looseness. The app can only tell that the angle is read.") {
+        CheckPage(title: "Hinge", text: "Open the iPhone all the way, then close it, gently and in any order. Feel for grinding or looseness, which the app can't sense.") {
             if let degrees = shape.degrees { Text("\(degrees)°").font(.largeTitle.monospacedDigit()) }
             Label("Fully open", systemImage: judge.sawOpen ? "checkmark.circle.fill" : "circle.dashed")
             Label("Closed", systemImage: judge.sawClosed ? "checkmark.circle.fill" : "circle.dashed")
         } actions: {
+            if judge.passed {
+                WideButton(title: "Feels fine", prominent: true) { finish(.init(.passed, .judged, "Read fully open and closed.")) }
+            }
             WideButton(title: "Something is wrong") { finish(.init(.problem, .judged, "Doesn't open, close or read correctly.")) }
         }
         .onChange(of: shape, initial: true) {
             judge.add(isClosed: shape.isClosed, isFullyOpen: shape.isFullyOpen)
-            if judge.passed { finish(.init(.passed, .measured, "Read fully open and closed.")) }
         }
     }
 }
