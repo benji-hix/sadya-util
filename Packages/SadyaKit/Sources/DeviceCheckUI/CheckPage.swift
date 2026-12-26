@@ -118,20 +118,22 @@ struct SpeakerCheck: View {
 /// Listens on each built-in microphone in turn.
 struct MicrophoneCheck: View {
     let finish: Finish
-    private enum Phase: Equatable { case ready, listening(Int), missed(Int), failed(String, at: Int) }
+    private enum Phase: Equatable { case ready, listening(Int), missed(Int), failed(String, at: Int), done }
     private enum Finding { case heard, silent, refused }
 
     @State private var listener = Listener()
     @State private var phase = Phase.ready
     @State private var names: [String] = []
     @State private var found: [Int: Finding] = [:]
+    /// The microphone iOS used instead, for each one it wouldn't switch to.
+    @State private var usedInstead: [Int: String] = [:]
     @State private var level: Float = -160
     @State private var work: Task<Void, Never>?
 
     private static let patience: Duration = .seconds(12)
 
     var body: some View {
-        CheckPage(title: "Microphones", text: "Stay quiet for a second, then talk normally until each microphone is marked. The sound is only measured. It is never recorded or saved.") {
+        CheckPage(title: "Microphones", text: "For each microphone, stay quiet for a second, then talk normally until it is marked. The sound is only measured. It is never recorded or saved.") {
             ForEach(names.indices, id: \.self) { index in
                 HStack {
                     Image(systemName: symbol(index)).foregroundStyle(found[index] == .heard ? .green : .secondary)
@@ -154,6 +156,9 @@ struct MicrophoneCheck: View {
             switch phase {
             case .ready: WideButton(title: "Start listening", prominent: true) { start() }
             case .listening: EmptyView()
+            case .done:
+                WideButton(title: "Save result", prominent: true) { finish(result()) }
+                WideButton(title: "Test again") { start() }
             case .missed(let index):
                 WideButton(title: "Try again", prominent: true) { listen(from: index) }
                 WideButton(title: "It doesn't respond") { found[index] = .silent; listen(from: index + 1) }
@@ -177,7 +182,7 @@ struct MicrophoneCheck: View {
         switch found[index] {
         case .heard: "Heard"
         case .silent: "Not heard"
-        case .refused: "Couldn't test"
+        case .refused: usedInstead[index].map { "iOS stayed on \($0)" } ?? "iOS wouldn't switch"
         case nil: "Waiting"
         }
     }
@@ -190,6 +195,8 @@ struct MicrophoneCheck: View {
         if !silent.isEmpty { notes.append("Not heard: \(silent).") }
         if !heard.isEmpty { notes.append("Heard: \(heard).") }
         if !untested.isEmpty { notes.append("Couldn't test: \(untested).") }
+        let kept = Set(usedInstead.values).sorted().joined(separator: ", ")
+        if !kept.isEmpty { notes.append("iOS stayed on: \(kept).") }
         if let message { notes.append(message) }
         let outcome: CheckResult.Outcome = !silent.isEmpty ? .problem : untested.isEmpty && message == nil ? .passed : .couldNotTest
         return .init(outcome, .measured, notes.joined(separator: " "))
@@ -204,6 +211,7 @@ struct MicrophoneCheck: View {
             do {
                 names = try listener.microphones()
                 found = [:]
+                usedInstead = [:]
                 listen(from: 0)
             } catch { fail(error, at: 0) }
         }
@@ -220,27 +228,28 @@ struct MicrophoneCheck: View {
                         return
                     }
                     found[index] = .heard
-                } catch let problem as AudioProblem where problem == .refused {
+                } catch let refusal as MicrophoneRefused {
                     found[index] = .refused
+                    usedInstead[index] = refusal.inUse
                 } catch { fail(error, at: index); return }
             }
             guard !Task.isCancelled else { return }
             listener.stop()
-            finish(result())
+            phase = .done
         }
     }
 
     private func hears(_ index: Int) async throws -> Bool {
-        let levels = try listener.levels(microphone: index)
-        defer { listener.stop() }
+        let levels = try await listener.levels(microphone: index)
+        defer { listener.pause() }
         // Watches from the side, because a stopped microphone sends no readings.
         let watch = Task { () -> AudioProblem? in
             let end = ContinuousClock.now + Self.patience
             while ContinuousClock.now < end, !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(200))
-                if !Task.isCancelled, let problem = listener.interruption { listener.stop(); return problem }
+                if !Task.isCancelled, let problem = listener.interruption { listener.pause(); return problem }
             }
-            if !Task.isCancelled { listener.stop() }
+            if !Task.isCancelled { listener.pause() }
             return nil
         }
         defer { watch.cancel() }

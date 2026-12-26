@@ -11,9 +11,12 @@ struct AudioProblem: Error, Equatable {
     static let interruptedMicrophone = AudioProblem(message: "Something else took over the microphone, such as a call. Try again when it's free.")
     static let externalMicrophone = AudioProblem(message: "The built-in microphone isn't in use. Disconnect other microphones or headsets, then try again.")
     static let denied = AudioProblem(message: "Sadya Util isn't allowed to use the microphone. You can change that in Settings, under Privacy & Security.")
-    /// iOS chose another microphone than the one asked for.
-    static let refused = AudioProblem(message: "iOS wouldn't switch to this microphone.")
     static let failed = AudioProblem(message: "The system couldn't start the audio test.")
+}
+
+/// iOS kept listening on another microphone than the one asked for.
+struct MicrophoneRefused: Error {
+    let inUse: String?
 }
 
 /// Plays the test sweep, and only ever through a built-in speaker. Never
@@ -118,22 +121,16 @@ final class Listener {
     }
 
     /// Loudness readings, about ten a second, until `stop()`.
-    func levels(microphone index: Int) throws -> AsyncStream<Float> {
-        stop()
+    func levels(microphone index: Int) async throws -> AsyncStream<Float> {
+        pause()
         #if os(iOS)
         let port = try builtInPort()
         let session = AVAudioSession.sharedInstance()
-        do {
-            try session.setPreferredInput(port)
-            if let sources = port.dataSources, sources.indices.contains(index) {
-                try port.setPreferredDataSource(sources[index])
-                try session.setActive(true)
-                // iOS may pick another one. Don't credit the wrong microphone.
-                guard session.inputDataSource?.dataSourceID == sources[index].dataSourceID else {
-                    throw AudioProblem.refused
-                }
-            }
-        } catch let problem as AudioProblem { throw problem } catch { throw AudioProblem.failed }
+        if let sources = port.dataSources, sources.indices.contains(index) {
+            try await select(sources[index], on: port)
+        } else {
+            do { try session.setPreferredInput(port) } catch { throw AudioProblem.failed }
+        }
         guard session.currentRoute.inputs.allSatisfy({ $0.portType == .builtInMic }) else { throw AudioProblem.externalMicrophone }
         #else
         guard MacAudio.inputIsBuiltIn else { throw AudioProblem.externalMicrophone }
@@ -163,15 +160,21 @@ final class Listener {
     }
 
     func stop() {
+        pause()
+        #if os(iOS)
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        #endif
+    }
+
+    /// Stops listening but keeps the audio session, because giving it up
+    /// between microphones can undo the choice of the next one.
+    func pause() {
         // Ends the readings, so nobody waits for a microphone that sends none.
         stream?.finish()
         stream = nil
         engine?.inputNode.removeTap(onBus: 0)
         engine?.stop()
         engine = nil
-        #if os(iOS)
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        #endif
     }
 
     /// Outside the main actor, because audio arrives on its own thread.
@@ -184,6 +187,24 @@ final class Listener {
     }
 
     #if os(iOS)
+    /// The switch takes a moment, so this waits for it, and asks a second way
+    /// if the first has no effect. Never credits the wrong microphone.
+    private func select(_ source: AVAudioSessionDataSourceDescription, on port: AVAudioSessionPortDescription) async throws {
+        let session = AVAudioSession.sharedInstance()
+        let requests: [() throws -> Void] = [
+            { try port.setPreferredDataSource(source); try session.setPreferredInput(port) },
+            { try session.setInputDataSource(source) },
+        ]
+        for request in requests {
+            do { try request() } catch { continue }
+            for _ in 0..<10 {
+                if session.inputDataSource?.dataSourceID == source.dataSourceID { return }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        throw MicrophoneRefused(inUse: session.inputDataSource?.dataSourceName)
+    }
+
     private func builtInPort() throws -> AVAudioSessionPortDescription {
         let session = AVAudioSession.sharedInstance()
         do {
