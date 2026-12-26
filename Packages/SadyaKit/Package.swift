@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "SadyaKit",
     platforms: [.macOS("26.0"), .iOS("26.0")],
-    products: ["SadyaCore", "CableCore", "CableTransport", "CableMac", "StayAwakeUI"].map { .library(name: $0, targets: [$0]) }
+    products: ["SadyaCore", "CableCore", "CableTransport", "CableMac", "StayAwakeUI", "NetworkCore", "NetworkDiscovery", "NetworkUI"].map { .library(name: $0, targets: [$0]) }
         + [.executable(name: "sadya-probe", targets: ["sadya-probe"])],
     targets: [
         // The list of utilities. No dependency on any one utility.
@@ -20,6 +20,13 @@ let package = Package(
         .target(name: "StayAwakeCore"),
         // The Stay Awake screen for each app.
         .target(name: "StayAwakeUI", dependencies: ["StayAwakeCore", "SadyaCore"]),
+        // Ping, DNS, port check, and Apple's Local Network permission.
+        .target(name: "NetworkCore"),
+        // Finds devices on the network. Shared by every tool that needs them.
+        .target(name: "NetworkDiscovery", dependencies: ["NetworkCore"]),
+        // The Network Toolkit screen, the same on both apps.
+        .target(name: "NetworkUI", dependencies: ["NetworkCore", "NetworkDiscovery"]),
+        .testTarget(name: "NetworkTests", dependencies: ["NetworkCore", "NetworkDiscovery", "NetworkUI"]),
         .testTarget(name: "SadyaCoreTests", dependencies: ["SadyaCore"]),
         .testTarget(name: "StayAwakeCoreTests", dependencies: ["StayAwakeCore"]),
         .testTarget(name: "CableCoreTests", dependencies: ["CableCore"]),
