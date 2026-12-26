@@ -45,7 +45,9 @@ struct JoinedNetwork: Equatable, Sendable {
     var broadcast: IPv4Address { IPv4Address(value: address.value | ~mask) }
     func contains(_ other: IPv4Address) -> Bool { other.value & mask == address.value & mask }
 
-    /// Wi-Fi and Ethernet, not cellular or VPN.
+    /// Joined Wi-Fi and Ethernet networks. Leaves out cellular, VPN, the bridges
+    /// virtual machines use, and self-assigned 169.254 addresses, which mean
+    /// there is no real network.
     static func current() -> [JoinedNetwork] {
         var list: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&list) == 0 else { return [] }
@@ -53,8 +55,10 @@ struct JoinedNetwork: Equatable, Sendable {
         return sequence(first: list, next: { $0?.pointee.ifa_next }).compactMap { entry in
             guard let entry = entry?.pointee, let address = ipv4(entry.ifa_addr), let mask = ipv4(entry.ifa_netmask) else { return nil }
             let flags = Int32(bitPattern: entry.ifa_flags)
-            guard flags & IFF_UP != 0, flags & IFF_BROADCAST != 0, flags & (IFF_LOOPBACK | IFF_POINTOPOINT) == 0,
-                  mask != 0, mask != .max else { return nil }
+            guard flags & IFF_UP != 0, flags & IFF_RUNNING != 0, flags & IFF_BROADCAST != 0, flags & (IFF_LOOPBACK | IFF_POINTOPOINT) == 0,
+                  mask != 0, mask != .max, address >> 16 != 0xA9FE else { return nil }
+            let name = String(cString: entry.ifa_name)
+            guard !["bridge", "vmnet"].contains(where: name.hasPrefix) else { return nil }
             return JoinedNetwork(interface: if_nametoindex(entry.ifa_name), address: IPv4Address(value: address), mask: mask)
         }
     }

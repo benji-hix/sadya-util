@@ -13,10 +13,10 @@ public struct WakeReport: Equatable, Sendable {
     public let broadcast: SendOutcome?
     /// Straight to the saved IP address; nil when none is saved.
     public let direct: SendOutcome?
-    /// Whether the saved IP address belongs to a joined network.
-    public let isAddressNearby: Bool
+    /// Whether the saved IP address belongs to a joined network; nil when none is saved.
+    public let isAddressNearby: Bool?
 
-    public init(broadcast: SendOutcome?, direct: SendOutcome?, isAddressNearby: Bool) {
+    public init(broadcast: SendOutcome?, direct: SendOutcome?, isAddressNearby: Bool?) {
         self.broadcast = broadcast
         self.direct = direct
         self.isAddressNearby = isAddressNearby
@@ -33,24 +33,31 @@ public struct WakeSender: Sendable {
     var networks: @Sendable () -> [JoinedNetwork] = { JoinedNetwork.current() }
     /// Packet, destination, interface to leave by (0 for any).
     var send: @Sendable ([UInt8], IPv4Address, UInt32) -> SendOutcome = { sendPacket($0, to: $1, port: port, interface: $2) }
-    /// UDP can lose packets, and the first try may only bring up the
-    /// Local Network question, so the packet goes out a few times.
+    /// UDP can lose packets, so the packet always goes out a few times.
     var tries = 4
+    /// Used until a broadcast gets through. It leaves time to answer the Local
+    /// Network question, and for the system to report that nothing answers at
+    /// the saved IP address, which takes it several seconds.
+    var patientTries = 12
     var pause: Duration = .seconds(1)
 
     public init() {}
 
-    /// The last try decides each outcome, so an answer to the question counts.
+    /// One broadcast that got out is enough. For the IP address the last try
+    /// decides, because the system accepts packets before it knows whether
+    /// anything is there.
     public func wake(_ mac: MACAddress, at address: IPv4Address?) async throws -> WakeReport {
-        var report = WakeReport(broadcast: nil, direct: nil, isAddressNearby: false)
-        for attempt in 0..<tries {
+        var report = WakeReport(broadcast: nil, direct: nil, isAddressNearby: nil)
+        for attempt in 0..<max(tries, patientTries) {
+            // Without a network or an address, waiting longer can't help.
+            if attempt >= tries, report.broadcast == .sent || (report.broadcast, report.direct) == (nil, nil) { break }
             if attempt > 0 { try await Task.sleep(for: pause) }
             let networks = networks()
             let broadcasts = networks.map { send(mac.magicPacket, $0.broadcast, $0.interface) }
             report = WakeReport(
-                broadcast: broadcasts.contains(.sent) ? .sent : broadcasts.first,
+                broadcast: report.broadcast == .sent || broadcasts.contains(.sent) ? .sent : broadcasts.first,
                 direct: address.map { send(mac.magicPacket, $0, 0) },
-                isAddressNearby: address.map { address in networks.contains { $0.contains(address) } } ?? false
+                isAddressNearby: address.map { address in networks.contains { $0.contains(address) } }
             )
         }
         return report

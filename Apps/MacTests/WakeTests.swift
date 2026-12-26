@@ -22,7 +22,7 @@ import WakeCore
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("not json".utf8).write(to: file.url)
         let store = WakeStore(file: file)
-        #expect(store.problem != nil)
+        #expect(store.loadProblem != nil)
         #expect(store.save(computer))
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 2)
     }
@@ -34,12 +34,16 @@ import WakeCore
         let store = WakeStore(file: JSONFile(url: blocker.appending(path: "computers.json")))
         #expect(!store.save(computer))
         #expect(store.computers.isEmpty)
-        #expect(store.problem != nil)
+        #expect(store.saveProblem != nil)
+        // Once saving works again, the old message goes away.
+        try FileManager.default.removeItem(at: blocker)
+        #expect(store.save(computer))
+        #expect(store.saveProblem == nil)
     }
 }
 
 struct WakeTextTests {
-    private func text(_ broadcast: SendOutcome?, _ direct: SendOutcome?, nearby: Bool = true, on device: WakeText.Device = .iPhone) -> WakeText {
+    private func text(_ broadcast: SendOutcome?, _ direct: SendOutcome?, nearby: Bool? = nil, on device: WakeText.Device = .iPhone) -> WakeText {
         WakeText(WakeReport(broadcast: broadcast, direct: direct, isAddressNearby: nearby), on: device)
     }
 
@@ -47,6 +51,8 @@ struct WakeTextTests {
         #expect(text(.sent, nil).isGood)
         #expect(text(.sent, .failed(65)).isGood)
         #expect(text(.failed(13), .sent).isGood)
+        #expect(text(.sent, .sent, nearby: true).isGood)
+        #expect(!text(.sent, .sent, nearby: false).isGood)
         #expect(!text(.failed(13), .sent, nearby: false).isGood)
         #expect(!text(nil, .sent, nearby: false).isGood)
         #expect(!text(nil, nil).isGood)

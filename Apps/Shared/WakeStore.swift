@@ -9,7 +9,10 @@ final class WakeStore {
     static let shared = WakeStore()
 
     private(set) var computers: [WakeComputer] = []
-    var problem: String?
+    /// Set when the saved list couldn't be read; stays until dismissed.
+    var loadProblem: String?
+    /// About the latest change only.
+    private(set) var saveProblem: String?
     private let file: JSONFile<[WakeComputer]>
     private var canSave = true
 
@@ -19,12 +22,14 @@ final class WakeStore {
         case .missing: break
         case .value(let saved): computers = saved
         case .movedAside(let name):
-            problem = "Your saved computers couldn't be read. The old file was kept as \"\(name)\", and a new list was started."
+            loadProblem = "Your saved computers couldn't be read. The old file was kept as \"\(name)\", and a new list was started."
         case .blocked:
             canSave = false
-            problem = "Your saved computers couldn't be opened. The file was left alone, so changes can't be saved. Reopen the app to try again."
+            loadProblem = "Your saved computers couldn't be opened. The file was left alone, so changes can't be saved. Reopen the app to try again."
         }
     }
+
+    func clearSaveProblem() { saveProblem = nil }
 
     /// Adds the computer, or replaces the one with the same id.
     @discardableResult
@@ -46,15 +51,16 @@ final class WakeStore {
         var next = computers
         edit(&next)
         guard canSave else {
-            problem = "This change wasn't saved, because the saved computers file couldn't be opened. Reopen the app to try again."
+            saveProblem = "This change wasn't saved, because the saved computers file couldn't be opened. Reopen the app to try again."
             return false
         }
         do {
             try file.save(next)
             computers = next
+            saveProblem = nil
             return true
         } catch {
-            problem = "This change couldn't be saved. Check that this device has free space, then try again."
+            saveProblem = "This change couldn't be saved. Check that this device has free space, then try again."
             return false
         }
     }

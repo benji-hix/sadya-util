@@ -10,10 +10,10 @@ struct WakeScreen: View {
 
     var body: some View {
         Form {
-            if let problem = store.problem {
+            if let problem = store.loadProblem {
                 Section {
                     Label(problem, systemImage: "exclamationmark.triangle")
-                    Button("Dismiss") { store.problem = nil }
+                    Button("Dismiss") { store.loadProblem = nil }
                 }
             }
             Section {
@@ -145,7 +145,7 @@ private struct WakeEditor: View {
                         Text("Helps most on an iPhone. It works best if the router always gives the computer the same address.")
                     }
                 }
-                if let problem = store.problem {
+                if let problem = store.saveProblem {
                     Section { Label(problem, systemImage: "exclamationmark.triangle") }
                 }
                 if !draft.isNew {
@@ -167,6 +167,7 @@ private struct WakeEditor: View {
                 }
             }
         }
+        .onDisappear { store.clearSaveProblem() }
         #if os(macOS)
         .frame(width: 460, height: 430)
         #endif
