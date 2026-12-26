@@ -28,7 +28,7 @@ struct TagScreen: View {
             }
             if let contents = model.contents {
                 TagContentsSections(contents: contents, justWritten: model.justWritten, records: records) { note in
-                    draft = Draft(note, replacing: contents.records)
+                    draft = Draft(note, changing: contents)
                 }
                 .disabled(model.isBusy)
             }
@@ -54,16 +54,29 @@ private struct TagContentsSections: View {
     var body: some View {
         switch contents.meaning {
         case .blank:
-            Section("This tag") { Text("Empty, and ready to write.") }
+            Section("This tag") { Text(contents.isWritable ? "Empty, and ready to write." : "Empty, but locked, so it can't be written.") }
+        case .unreadable:
+            Section("This tag") { Text("What's on this tag can't be read. It may be left from a write that was cut short.\(contents.isWritable ? " You can write to it again." : "")") }
         case .note(let note):
             noteSection(note)
+            if !contents.others.isEmpty { lines(contents.others, title: "Also on this tag") }
             if let test = note.test { savedCable(note, test) }
         case .newer:
-            Section("This tag") { Text("Written by a newer version of Sadya Util. Update the app to read it.") }
-        case .foreign(let lines):
-            Section {
-                ForEach(Array(lines.enumerated()), id: \.offset) { Text($0.element).textSelection(.enabled) }
-            } header: { Text("This tag") } footer: { Text("Not written by Sadya Util.") }
+            Section { Text("Written by a newer version of Sadya Util. Update the app to read it.") } header: { Text("This tag") } footer: { lockedNote }
+        case .foreign(let records):
+            lines(records, title: "This tag")
+        }
+    }
+
+    @ViewBuilder private var lockedNote: some View {
+        if !contents.isWritable { Text("This tag is locked, so it can't be changed.") }
+    }
+
+    private func lines(_ lines: [String], title: String) -> some View {
+        Section {
+            ForEach(Array(lines.enumerated()), id: \.offset) { Text($0.element).textSelection(.enabled) }
+        } header: { Text(title) } footer: {
+            Text("Not written by Sadya Util.\(contents.isWritable ? "" : " This tag is locked, so it can't be changed.")")
         }
     }
 
@@ -84,9 +97,7 @@ private struct TagContentsSections: View {
             if contents.isWritable { Button("Change this tag") { edit(note) } }
         } header: {
             Text(justWritten ? "Written to the tag" : "This tag")
-        } footer: {
-            if !contents.isWritable { Text("This tag is locked, so it can't be changed.") }
-        }
+        } footer: { lockedNote }
     }
 
     @ViewBuilder private func savedCable(_ note: TagNote, _ test: TagNote.Test) -> some View {
@@ -104,17 +115,24 @@ private struct TagContentsSections: View {
 struct Draft: Identifiable {
     let id = UUID()
     var note: TagNote
-    /// What the tag held when the person chose to change it.
-    var replacing: [TagRecord]?
+    var isChange = false
+    /// What the person has seen and chosen to change. Nil means ask at the tag.
+    var replacing: TagContents?
 
     init() { note = TagNote(kind: .cable, name: "") }
-    init(_ note: TagNote, replacing: [TagRecord]) { self.note = note; self.replacing = replacing }
+    init(_ note: TagNote, changing contents: TagContents) {
+        self.note = note
+        isChange = true
+        // Changing our note is no yes to erasing someone else's data beside it.
+        replacing = contents.others.isEmpty ? contents : nil
+    }
 }
 
 private struct TagEditor: View {
     let records: [CableRecord]
     let model: TagModel
-    private let replacing: [TagRecord]?
+    private let isChange: Bool
+    private let replacing: TagContents?
     @State private var kind: TagNote.Kind
     @State private var name: String
     @State private var details: String
@@ -124,6 +142,7 @@ private struct TagEditor: View {
     init(draft: Draft, records: [CableRecord], model: TagModel) {
         self.records = records
         self.model = model
+        isChange = draft.isChange
         replacing = draft.replacing
         _kind = State(initialValue: draft.note.kind)
         _name = State(initialValue: draft.note.name)
@@ -152,11 +171,11 @@ private struct TagEditor: View {
                     Section { Label(problem, systemImage: "exclamationmark.triangle") }
                 }
             }
-            .navigationTitle(replacing == nil ? "Write a tag" : "Change this tag")
+            .navigationTitle(isChange ? "Change this tag" : "Write a tag")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .alert("Replace what's on this tag?", isPresented: isAsking, presenting: model.pending) { pending in
-                Button("Replace", role: .destructive) { write(replacing: pending.found.records) }
+                Button("Replace", role: .destructive) { write(replacing: pending.found) }
                 Button("Cancel", role: .cancel) {}
             } message: { Text("It holds: \(Self.describe($0.found)). You'll be asked to hold the iPhone near the tag again.") }
         }
@@ -202,7 +221,7 @@ private struct TagEditor: View {
         Binding(get: { model.pending != nil }, set: { if !$0 { model.pending = nil } })
     }
 
-    private func write(replacing agreed: [TagRecord]?) {
+    private func write(replacing agreed: TagContents?) {
         let note = note
         Task { if await model.write(note, replacing: agreed) { dismiss() } }
     }
@@ -210,7 +229,8 @@ private struct TagEditor: View {
     private static func describe(_ found: TagContents) -> String {
         switch found.meaning {
         case .blank: "nothing"
-        case .note(let note): "\u{201C}\(note.name)\u{201D}"
+        case .unreadable: "something that can't be read"
+        case .note(let note): (["\u{201C}\(note.name)\u{201D}"] + found.others).joined(separator: ", ")
         case .newer: "a note from a newer version of Sadya Util"
         case .foreign(let lines): lines.joined(separator: ", ")
         }

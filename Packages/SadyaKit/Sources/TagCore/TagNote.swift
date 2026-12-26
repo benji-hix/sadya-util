@@ -77,7 +77,7 @@ public struct TagNote: Hashable, Sendable {
     /// Our own record, then the same facts as text when `includingText`.
     public func records(includingText: Bool) -> [TagRecord] {
         let ours = TagRecord(format: 4, type: Self.type, payload: packed)
-        return includingText ? [ours, .text(plainText)] : [ours]
+        return includingText ? [ours, .text(plainText())] : [ours]
     }
 
     /// The fullest version that fits, or nil if none does.
@@ -87,10 +87,12 @@ public struct TagNote: Hashable, Sendable {
 
     public var smallestSize: Int { records(includingText: false).size }
 
-    var plainText: String {
+    /// The date is this phone's local one, like the app's own screens.
+    func plainText(in zone: TimeZone = .current) -> String {
+        let day = Date.ISO8601FormatStyle(timeZone: zone).year().month().day()
         var lines = [name]
         if let test {
-            lines.append("\(test.headline) (\(test.evidence.label.lowercased()), tested \(test.testedAt.formatted(.iso8601.year().month().day())))")
+            lines.append("\(test.headline) (\(test.evidence.label.lowercased()), tested \(test.testedAt.formatted(day)))")
         }
         if !details.isEmpty { lines.append(details) }
         return lines.joined(separator: "\n")

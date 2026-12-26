@@ -19,7 +19,7 @@ final class TagModel {
     init(reader: any TagReading = TagModel.defaultReader) {
         self.reader = reader
         #if DEBUG
-        // `-demo` with `-tag cable|device|foreign|blank|locked|newer` opens on a tag already read.
+        // `-demo` with `-tag cable|device|foreign|blank|locked|newer|mixed|broken` opens on a tag already read.
         if let sample = reader as? SampleTagReader { contents = sample.shown }
         #endif
     }
@@ -38,7 +38,7 @@ final class TagModel {
 
     /// Returns true once the tag holds the note.
     @discardableResult
-    func write(_ note: TagNote, replacing agreed: [TagRecord]? = nil) async -> Bool {
+    func write(_ note: TagNote, replacing agreed: TagContents? = nil) async -> Bool {
         var done = false
         await run {
             switch try await self.reader.write(note, replacing: agreed) {
@@ -84,14 +84,15 @@ struct SampleTagReader: TagReading {
         case "device": device.records(includingText: true)
         case "foreign": [link]
         case "newer": [newer]
+        case "mixed": device.records(includingText: true) + [link]
         default: []
         }
-        return TagContents(records: records, capacity: 492, isWritable: Self.name != "locked")
+        return TagContents(records: records, capacity: 492, isWritable: Self.name != "locked", isUnreadable: Self.name == "broken")
     }
 
     func read() async throws -> TagContents { tag }
 
-    func write(_ note: TagNote, replacing agreed: [TagRecord]?) async throws -> TagWriteResult {
+    func write(_ note: TagNote, replacing agreed: TagContents?) async throws -> TagWriteResult {
         switch TagWrite.decide(note, on: tag, replacing: agreed) {
         case .write(let records): .written(TagContents(records: records, capacity: 492, isWritable: true))
         case .askFirst: .needsAgreement(tag)

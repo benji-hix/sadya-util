@@ -6,7 +6,7 @@ protocol TagReading: Sendable {
     var isAvailable: Bool { get }
     func read() async throws -> TagContents
     /// Writes `note` unless the tag holds something other than `agreed`.
-    func write(_ note: TagNote, replacing agreed: [TagRecord]?) async throws -> TagWriteResult
+    func write(_ note: TagNote, replacing agreed: TagContents?) async throws -> TagWriteResult
 }
 
 enum TagWriteResult: Sendable, Equatable {
@@ -46,19 +46,20 @@ struct NFCTagReader: TagReading {
         return contents
     }
 
-    func write(_ note: TagNote, replacing agreed: [TagRecord]?) async throws -> TagWriteResult {
+    func write(_ note: TagNote, replacing agreed: TagContents?) async throws -> TagWriteResult {
         try await TagSession.run(.write(note, replacing: agreed))
     }
 }
 
 /// One showing of the system's scan sheet. Everything runs on `queue`.
 private final class TagSession: NSObject, NFCNDEFReaderSessionDelegate, @unchecked Sendable {
-    enum Job { case read, write(TagNote, replacing: [TagRecord]?) }
+    enum Job { case read, write(TagNote, replacing: TagContents?) }
 
     private let job: Job
     private let queue = DispatchQueue(label: "com.benjihix.sadyautil.tags")
     private var session: NFCNDEFReaderSession?
     private var finish: CheckedContinuation<TagWriteResult, Error>?
+    private var outcome: Result<TagWriteResult, TagProblem>?
     private var isWriting = false
 
     private init(_ job: Job) { self.job = job }
@@ -86,20 +87,20 @@ private final class TagSession: NSObject, NFCNDEFReaderSessionDelegate, @uncheck
     }
 
     // MARK: Endings
+    // The caller hears back in `didInvalidateWithError`, once the sheet has let
+    // go of the reader. A retry before that would find it busy.
 
     private func succeed(_ result: TagWriteResult, _ message: String) {
-        guard let finish else { return }
-        self.finish = nil
+        guard finish != nil, outcome == nil else { return }
+        outcome = .success(result)
         session?.alertMessage = message
         session?.invalidate()
-        finish.resume(returning: result)
     }
 
     private func fail(_ problem: TagProblem) {
-        guard let finish else { return }
-        self.finish = nil
+        guard finish != nil, outcome == nil else { return }
+        outcome = .failure(problem)
         session?.invalidate(errorMessage: problem.message)
-        finish.resume(throwing: problem)
     }
 
     // MARK: Session
@@ -113,6 +114,7 @@ private final class TagSession: NSObject, NFCNDEFReaderSessionDelegate, @uncheck
         self.session = nil
         guard let finish else { return }
         self.finish = nil
+        if let outcome { return finish.resume(with: outcome.mapError { $0 as Error }) }
         let problem: TagProblem = switch (error as? NFCReaderError)?.code {
         // Closing the sheet mid-write can leave a tag half written too.
         case _ where isWriting: .lostContact(whileWriting: true)
@@ -129,11 +131,11 @@ private final class TagSession: NSObject, NFCNDEFReaderSessionDelegate, @uncheck
     func readerSession(_ session: NFCNDEFReaderSession, didDetect tags: [any NFCNDEFTag]) {
         // Used only on `queue`, where every callback arrives.
         nonisolated(unsafe) let session = session
-        guard finish != nil else { return }
+        guard finish != nil, outcome == nil else { return }
         guard tags.count == 1, let first = tags.first else {
             session.alertMessage = "More than one tag is close by. Move the others away."
             queue.asyncAfter(deadline: .now() + 1) { [weak self] in
-                guard let self, self.finish != nil else { return }
+                guard let self, self.finish != nil, self.outcome == nil else { return }
                 session.restartPolling()
             }
             return
@@ -152,17 +154,29 @@ private final class TagSession: NSObject, NFCNDEFReaderSessionDelegate, @uncheck
     }
 
     private func contents(of tag: any NFCNDEFTag, capacity: Int, isWritable: Bool, then: @escaping @Sendable (TagContents) -> Void) {
+        nonisolated(unsafe) let tag = tag
         tag.readNDEF { [self] message, error in
-            let records: [TagRecord]
+            var records: [TagRecord] = []
+            var isUnreadable = false
             if let message {
                 records = message.records.map(TagRecord.init)
             } else if (error as? NFCReaderError)?.code == .ndefReaderSessionErrorZeroLengthMessage {
                 // A new tag that has never been written.
-                records = []
-            } else {
+            } else if isWriting || !tag.isAvailable || Self.isLostContact(error) {
                 return fail(.lostContact(whileWriting: isWriting))
+            } else {
+                // Still in reach, so what it holds is the trouble.
+                isUnreadable = true
             }
-            then(TagContents(records: records, capacity: capacity, isWritable: isWritable))
+            then(TagContents(records: records, capacity: capacity, isWritable: isWritable, isUnreadable: isUnreadable))
+        }
+    }
+
+    private static func isLostContact(_ error: Error?) -> Bool {
+        switch (error as? NFCReaderError)?.code {
+        case .readerTransceiveErrorTagConnectionLost, .readerTransceiveErrorRetryExceeded,
+             .readerTransceiveErrorSessionInvalidated, .readerTransceiveErrorTagNotConnected: true
+        default: false
         }
     }
 

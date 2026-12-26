@@ -56,8 +56,8 @@ private func tag(_ records: [TagRecord] = [], capacity: Int = 492, writable: Boo
     let note = TagNote(cable())
     let old = tag([.text("Something else")])
     #expect(TagWrite.decide(note, on: old, replacing: nil) == .askFirst)
-    #expect(TagWrite.decide(note, on: old, replacing: [.text("A different tag")]) == .askFirst)
-    #expect(TagWrite.decide(note, on: old, replacing: old.records) == .write(note.records(includingText: true)))
+    #expect(TagWrite.decide(note, on: old, replacing: tag([.text("A different tag")])) == .askFirst)
+    #expect(TagWrite.decide(note, on: old, replacing: old) == .write(note.records(includingText: true)))
 }
 
 @Test func readOnlyAndSmallTagsAreRefused() {
@@ -95,4 +95,26 @@ private func tag(_ records: [TagRecord] = [], capacity: Int = 492, writable: Boo
 @Test func hugeTextIsRefusedNotCrashed() {
     let note = TagNote(kind: .other, name: String(repeating: "a", count: 70_000))
     #expect(note.records(fitting: 8_000) == nil)
+}
+
+@Test func textCopyUsesTheLocalDay() throws {
+    let record = CableRecord(name: "A", testedAt: Date(timeIntervalSince1970: 1_798_000_000), assessment: cable().assessment)
+    #expect(TagNote(record).plainText(in: try #require(TimeZone(identifier: "America/Los_Angeles"))).contains("tested 2026-12-22"))
+    #expect(TagNote(record).plainText(in: .gmt).contains("tested 2026-12-23"))
+}
+
+@Test func unreadableTagsCanBeReplacedAfterAsking() {
+    let note = TagNote(cable())
+    let broken = TagContents(records: [], capacity: 492, isWritable: true, isUnreadable: true)
+    #expect(broken.meaning == .unreadable)
+    #expect(TagWrite.decide(note, on: broken, replacing: nil) == .askFirst)
+    #expect(TagWrite.decide(note, on: broken, replacing: tag()) == .askFirst)
+    #expect(TagWrite.decide(note, on: broken, replacing: broken) == .write(note.records(includingText: true)))
+}
+
+@Test func otherRecordsBesideANoteAreReported() {
+    let note = TagNote(cable())
+    #expect(tag(note.records(includingText: true)).others.isEmpty)
+    #expect(tag(note.records(includingText: true) + [.text("Mine")]).others == ["Text: Mine"])
+    #expect(tag([.text("Mine")] + note.records(includingText: false)).others == ["Text: Mine"])
 }
