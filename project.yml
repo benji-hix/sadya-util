@@ -25,6 +25,7 @@ targets:
     sources: [Apps/Shared, Apps/Mac]
     dependencies:
       - { package: SadyaKit, product: SadyaCore }
+      - { package: SadyaKit, product: StayAwakeUI }
       - { package: SadyaKit, product: CableCore }
       - { package: SadyaKit, product: CableTransport }
       - { package: SadyaKit, product: CableMac }
@@ -42,6 +43,7 @@ targets:
     sources: [Apps/Shared, Apps/iPhone]
     dependencies:
       - { package: SadyaKit, product: SadyaCore }
+      - { package: SadyaKit, product: StayAwakeUI }
       - { package: SadyaKit, product: CableCore }
       - { package: SadyaKit, product: CableTransport }
     settings:

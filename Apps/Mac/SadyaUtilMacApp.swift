@@ -1,5 +1,6 @@
 import CableCore
 import SadyaCore
+import StayAwakeUI
 import SwiftUI
 
 @main
@@ -63,6 +64,8 @@ private struct UtilityScreen: View {
                     if Sample.name == "testing" { return }
                     await cables.run { NSApp.occlusionState.contains(.visible) }
                 }
+        case .stayAwake:
+            StayAwakeScreen()
         }
     }
 }

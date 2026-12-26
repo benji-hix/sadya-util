@@ -2,15 +2,25 @@
 /// app a screen for it in its `UtilityScreen` switch.
 public enum Utility: String, CaseIterable, Identifiable, Sendable {
     case cableTester
+    case stayAwake
 
     public var id: String { rawValue }
     public var title: String {
-        switch self { case .cableTester: "Cable Tester" }
+        switch self {
+        case .cableTester: "Cable Tester"
+        case .stayAwake: "Stay Awake"
+        }
     }
     public var summary: String {
-        switch self { case .cableTester: "Find out what a USB-C cable can do" }
+        switch self {
+        case .cableTester: "Find out what a USB-C cable can do"
+        case .stayAwake: "Keep an iPhone's screen on while you develop"
+        }
     }
     public var symbol: String {
-        switch self { case .cableTester: "cable.connector" }
+        switch self {
+        case .cableTester: "cable.connector"
+        case .stayAwake: "sun.max"
+        }
     }
 }

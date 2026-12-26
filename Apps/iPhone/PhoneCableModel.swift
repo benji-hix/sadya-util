@@ -1,6 +1,7 @@
 import CableCore
 import CableTransport
 import Observation
+import SadyaCore
 import UIKit
 
 /// The iPhone's end of a cable test: answers the Mac and keeps what it sends.
@@ -11,7 +12,7 @@ final class PhoneCableModel {
     struct Received: Codable, Equatable { var library: Wire.Library; var at: Date }
 
     private(set) var connection = Connection.waiting {
-        didSet { if (oldValue == .testing) != (connection == .testing) { keepAwake(connection == .testing) } }
+        didSet { if (oldValue == .testing) != (connection == .testing) { ScreenHold.shared.set(connection == .testing, for: self) } }
     }
     private(set) var received: Received?
     private(set) var notice: String?
@@ -20,8 +21,6 @@ final class PhoneCableModel {
     private let file: JSONFile<Received>?
     private var canSave = true
     private var timeout: Task<Void, Never>?
-    /// The screen's sleep setting from before the test. Other tools use it too.
-    private var idleTimerBefore: Bool?
 
     init() {
         #if DEBUG
@@ -87,17 +86,6 @@ final class PhoneCableModel {
         timeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
             if !Task.isCancelled { self?.connection = .waiting }
-        }
-    }
-
-    private func keepAwake(_ testing: Bool) {
-        let app = UIApplication.shared
-        if testing {
-            idleTimerBefore = app.isIdleTimerDisabled
-            app.isIdleTimerDisabled = true
-        } else if let before = idleTimerBefore {
-            app.isIdleTimerDisabled = before
-            idleTimerBefore = nil
         }
     }
 
