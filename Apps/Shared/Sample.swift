@@ -41,7 +41,7 @@ enum Sample {
         if let marker = CableMarker(vdos: [3 << 27 | 0x05AC, 0, 0, 0b011 | 0b10 << 5 | 0b11 << 9 | 1 << 17]) { rated.marker = .read(marker) }
         let day = Date(timeIntervalSince1970: 1_798_000_000)
         return [
-            CableRecord(name: "Black braided, 1 m", testedAt: day, assessment: .init(port: rated, measurement: speed)),
+            CableRecord(id: UUID(uuid: (1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)), name: "Black braided, 1 m", testedAt: day, assessment: .init(port: rated, measurement: speed)),
             CableRecord(name: "White, came with a charger", testedAt: day - 86_400, assessment: .init(port: phonePort(1, fast: false))),
         ]
     }
