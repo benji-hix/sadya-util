@@ -151,7 +151,9 @@ private struct TagEditor: View {
         _name = State(initialValue: draft.note.name)
         _details = State(initialValue: draft.note.details)
         _test = State(initialValue: draft.note.test)
-        _filledName = State(initialValue: draft.note.test == nil ? "" : draft.note.name)
+        // A name that differs from the saved cable's was typed, so keep it.
+        let saved = draft.note.test.map { test in records.first { $0.id == test.cableID }?.name ?? draft.note.name }
+        _filledName = State(initialValue: saved ?? "")
     }
 
     private var note: TagNote { TagNote(kind: kind, name: name, details: details, test: kind == .cable ? test : nil) }
@@ -233,7 +235,9 @@ private struct TagEditor: View {
         switch found.meaning {
         case .blank: "nothing"
         case .unreadable: "something that can't be read. Unreadable tags all look the same to this app, so use the same tag"
-        case .note(let note): (["\u{201C}\(note.name)\u{201D}"] + found.others).joined(separator: ", ")
+        case .note(let note):
+            (["\u{201C}\(note.name)\u{201D}", note.test?.headline, note.details.isEmpty ? nil : note.details].compactMap { $0 } + found.others)
+                .joined(separator: "; ")
         case .newer: (["a note from a newer version of Sadya Util"] + found.others).joined(separator: ", ")
         case .foreign(let lines): lines.joined(separator: ", ")
         }
