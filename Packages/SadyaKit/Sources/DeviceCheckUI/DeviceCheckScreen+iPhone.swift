@@ -105,9 +105,10 @@ private struct ColorCheck: View {
         Group {
             if let color {
                 color.color
-                    .ignoresSafeArea()
                     .contentShape(.rect)
                     .onTapGesture { advance() }
+                    // Last, so taps count right up to the edges.
+                    .ignoresSafeArea()
                     .accessibilityLabel("\(color.name). Tap for the next color.")
                     .accessibilityAddTraits(.isButton)
                     .statusBarHidden()
