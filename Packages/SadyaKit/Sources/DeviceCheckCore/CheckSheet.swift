@@ -69,8 +69,11 @@ public enum CheckItem: Hashable, Sendable, Identifiable {
             + (hasHinge ? [.hinge] : [])
     }
 
-    public static func mac(displays: [Surface]) -> [CheckItem] {
-        displays.map { .screen($0) } + [.leftSpeaker, .rightSpeaker, .microphones]
+    /// Macs without a microphone, such as Mac mini, have a single speaker.
+    public static func mac(displays: [Surface], hasSpeaker: Bool, hasMicrophone: Bool) -> [CheckItem] {
+        displays.map { .screen($0) }
+            + (hasSpeaker ? (hasMicrophone ? [.leftSpeaker, .rightSpeaker] : [.loudspeaker]) : [])
+            + (hasMicrophone ? [.microphones] : [])
     }
 }
 
@@ -109,9 +112,12 @@ public struct CheckSheet: Sendable {
 
     public init(items: [CheckItem]) { self.items = items }
 
-    /// Keeps results for checks that are still on the list.
-    public mutating func setItems(_ new: [CheckItem]) {
-        items = new
+    /// Keeps results for checks that are still on the list. With
+    /// `keepingFinished`, checks that have a result stay on it too, so
+    /// unplugging a display doesn't lose what was found.
+    public mutating func setItems(_ new: [CheckItem], keepingFinished: Bool = false) {
+        let kept = keepingFinished ? items.filter { results[$0] != nil && !new.contains($0) } : []
+        items = CheckItem.Group.allCases.flatMap { group in (new + kept).filter { $0.group == group } }
         results = results.filter { new.contains($0.key) }
     }
 

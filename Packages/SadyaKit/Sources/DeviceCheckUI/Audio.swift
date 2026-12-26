@@ -4,12 +4,14 @@ import DeviceCheckCore
 import CoreAudio
 #endif
 
-struct AudioProblem: Error {
+struct AudioProblem: Error, Equatable {
     let message: String
     static let headphones = AudioProblem(message: "Sound isn't going to the built-in speaker. Disconnect headphones and other audio devices, then try again. Nothing was played.")
     static let interrupted = AudioProblem(message: "Stopped, because the sound moved to another device.")
     static let externalMicrophone = AudioProblem(message: "The built-in microphone isn't in use. Disconnect other microphones or headsets, then try again.")
     static let denied = AudioProblem(message: "Sadya Util isn't allowed to use the microphone. You can change that in Settings, under Privacy & Security.")
+    /// iOS chose another microphone than the one asked for.
+    static let refused = AudioProblem(message: "iOS wouldn't switch to this microphone.")
     static let failed = AudioProblem(message: "The system couldn't start the audio test.")
 }
 
@@ -127,7 +129,7 @@ final class Listener {
                 try session.setActive(true)
                 // iOS may pick another one. Don't credit the wrong microphone.
                 guard session.inputDataSource?.dataSourceID == sources[index].dataSourceID else {
-                    throw AudioProblem(message: "iOS wouldn't switch to this microphone.")
+                    throw AudioProblem.refused
                 }
             }
         } catch let problem as AudioProblem { throw problem } catch { throw AudioProblem.failed }
@@ -196,6 +198,22 @@ enum MacAudio {
         return source == nil || source == fourCC("imic")
     }
 
+    static var hasBuiltInSpeaker: Bool {
+        devices.contains { isBuiltIn($0) && read($0, kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput) == fourCC("ispk") }
+    }
+    static var hasBuiltInMicrophone: Bool {
+        devices.contains { isBuiltIn($0) && read($0, kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeInput) == fourCC("imic") }
+    }
+
+    private static var devices: [AudioObjectID] {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &ids) == noErr else { return [] }
+        return ids
+    }
     private static func isBuiltIn(_ device: AudioObjectID) -> Bool {
         read(device, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal) == kAudioDeviceTransportTypeBuiltIn
     }

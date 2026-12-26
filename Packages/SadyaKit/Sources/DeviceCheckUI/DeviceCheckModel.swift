@@ -12,13 +12,18 @@ final class DeviceCheckModel {
 
     init(items: [CheckItem]) { sheet = CheckSheet(items: items) }
 
-    func setItems(_ items: [CheckItem]) {
-        if items != sheet.items { sheet.setItems(items) }
+    func setItems(_ items: [CheckItem], keepingFinished: Bool = false) {
+        sheet.setItems(items, keepingFinished: keepingFinished)
     }
 
     func startAll() { isWalking = true; active = sheet.next() }
     func start(_ item: CheckItem) { isWalking = false; active = item }
     func cancel() { isWalking = false; active = nil }
+    /// Leaves `item` unchecked and carries on with the rest of the list.
+    func skip(_ item: CheckItem) {
+        guard active == item else { return }
+        active = isWalking ? sheet.next(after: item) : nil
+    }
     func clear() { sheet.clear() }
 
     func finish(_ item: CheckItem, _ result: CheckResult) {

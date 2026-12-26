@@ -14,7 +14,7 @@ public struct DeviceCheckScreen: View {
             .background { PhoneShapeReader(shape: $shape).accessibilityHidden(true) }
             .onChange(of: shape.hasHinge) { model.setItems(CheckItem.iPhone(hasHinge: shape.hasHinge)) }
             .fullScreenCover(item: Bindable(model).active) { item in
-                PhoneCheck(item: item, cancel: model.cancel, finish: { model.finish(item, $0) }).id(item)
+                PhoneCheck(item: item, cancel: model.cancel, skip: { model.skip(item) }, finish: { model.finish(item, $0) }).id(item)
             }
     }
 }
@@ -22,6 +22,7 @@ public struct DeviceCheckScreen: View {
 private struct PhoneCheck: View {
     let item: CheckItem
     let cancel: () -> Void
+    let skip: () -> Void
     let finish: Finish
     @State private var shape: PhoneShape?
 
@@ -43,20 +44,20 @@ private struct PhoneCheck: View {
             page(CheckPage(title: item.title, text: wanted == .outer
                 ? "Close the iPhone to check its outer screen. The check carries on there."
                 : "Open the iPhone to check its inner screen. The check carries on there.") {} actions: {
-                WideButton(title: "Skip for now", action: cancel)
+                WideButton(title: "Skip for now", action: skip)
             })
         } else if item.surface != nil, !shape.fillsScreen {
             page(CheckPage(title: item.title, text: "Make Sadya Util fill the whole screen first. In Split View, only part of the screen would be checked.") {} actions: {
-                WideButton(title: "Skip for now", action: cancel)
+                WideButton(title: "Skip for now", action: skip)
             })
         } else {
             switch item {
             case .screen: ColorCheck(title: item.title, cancel: cancel, finish: finish)
             case .touch: TouchCheck(title: item.title, cancel: cancel, finish: finish)
-            case .microphones: page(MicrophoneCheck(finish: finish))
-            case .motion: page(MotionCheck(finish: finish))
+            case .microphones: page(MicrophoneCheck(finish: finish).modifier(HoldsScreenOn()))
+            case .motion: page(MotionCheck(finish: finish).modifier(HoldsScreenOn()))
             case .barometer: page(PressureCheck(finish: finish))
-            case .proximity: page(ProximityCheck(finish: finish))
+            case .proximity: page(ProximityCheck(finish: finish).modifier(HoldsScreenOn()))
             case .hinge: page(HingeCheck(shape: shape, finish: finish))
             case .loudspeaker, .earpiece, .leftSpeaker, .rightSpeaker: page(SpeakerCheck(item: item, finish: finish))
             }
@@ -67,6 +68,24 @@ private struct PhoneCheck: View {
         NavigationStack {
             content.toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancel) } }
         }
+    }
+}
+
+/// For checks that run without a touch, so the iPhone doesn't lock halfway.
+/// Lets go after three minutes, in case the phone is left lying around.
+private struct HoldsScreenOn: ViewModifier {
+    private final class Holder {}
+    @State private var holder = Holder()
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: scenePhase == .background) {
+                ScreenHold.shared.set(scenePhase != .background, for: holder)
+                try? await Task.sleep(for: .seconds(180))
+                if !Task.isCancelled { ScreenHold.shared.set(false, for: holder) }
+            }
+            .onDisappear { ScreenHold.shared.set(false, for: holder) }
     }
 }
 

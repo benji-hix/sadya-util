@@ -29,6 +29,21 @@ struct CheckSheetTests {
         #expect(sheet.results[.leftSpeaker] == nil)
     }
 
+    @Test func unpluggedDisplayKeepsItsResult() {
+        var sheet = CheckSheet(items: CheckItem.mac(displays: [.builtIn, .external(1), .external(2)], hasSpeaker: true, hasMicrophone: true))
+        sheet.record(.init(.problem, .judged), for: .screen(.external(1)))
+        let left = CheckItem.mac(displays: [.builtIn, .external(2)], hasSpeaker: true, hasMicrophone: true)
+        sheet.setItems(left, keepingFinished: true)
+        #expect(sheet.results[.screen(.external(1))]?.outcome == .problem)
+        #expect(sheet.items.prefix(3).elementsEqual([.screen(.builtIn), .screen(.external(2)), .screen(.external(1))]))
+        #expect(sheet.next(after: .screen(.external(2))) == .leftSpeaker)
+    }
+
+    @Test func desktopMacsGetOnlyWhatTheyHave() {
+        #expect(CheckItem.mac(displays: [.external(1)], hasSpeaker: true, hasMicrophone: false) == [.screen(.external(1)), .loudspeaker])
+        #expect(CheckItem.mac(displays: [], hasSpeaker: false, hasMicrophone: false).isEmpty)
+    }
+
     @Test func reportNeverCallsAnUncheckedItemPassed() {
         var sheet = CheckSheet(items: [.loudspeaker, .motion, .barometer])
         sheet.record(.init(.passed, .judged), for: .loudspeaker)

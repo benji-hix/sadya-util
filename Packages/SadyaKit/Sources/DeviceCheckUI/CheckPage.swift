@@ -87,7 +87,12 @@ struct SpeakerCheck: View {
         case .earpiece: sweep + " Hold the phone near your ear, as in a call, but don't press it against your ear. It plays quietly. If you hear nothing, turn the volume up a little and play it again."
         case .leftSpeaker: sweep + " It should come from the left side only. Start with the volume at about a third."
         case .rightSpeaker: sweep + " It should come from the right side only. Start with the volume at about a third."
-        default: sweep + " Keep the phone away from your ears. Start with the volume at about a third."
+        default:
+            #if os(iOS)
+            sweep + " Keep the phone away from your ears, with the volume at about a third. Sound can come from both ends, so one dead speaker is easy to miss: play it once with each end covered by a finger."
+            #else
+            sweep + " Start with the volume at about a third."
+            #endif
         }
     }
 
@@ -113,12 +118,13 @@ struct SpeakerCheck: View {
 /// Listens on each built-in microphone in turn.
 struct MicrophoneCheck: View {
     let finish: Finish
-    private enum Phase: Equatable { case ready, listening(Int), missed(Int), failed(String) }
+    private enum Phase: Equatable { case ready, listening(Int), missed(Int), failed(String, at: Int) }
+    private enum Finding { case heard, silent, refused }
 
     @State private var listener = Listener()
     @State private var phase = Phase.ready
     @State private var names: [String] = []
-    @State private var heard: [Int: Bool] = [:]
+    @State private var found: [Int: Finding] = [:]
     @State private var level: Float = -160
     @State private var work: Task<Void, Never>?
 
@@ -128,14 +134,14 @@ struct MicrophoneCheck: View {
         CheckPage(title: "Microphones", text: "Stay quiet for a second, then talk normally until each microphone is marked. The sound is only measured. It is never recorded or saved.") {
             ForEach(names.indices, id: \.self) { index in
                 HStack {
-                    Image(systemName: symbol(index)).foregroundStyle(heard[index] == true ? .green : .secondary)
+                    Image(systemName: symbol(index)).foregroundStyle(found[index] == .heard ? .green : .secondary)
                     Text(names[index])
                     Spacer()
                     if phase == .listening(index) {
                         Gauge(value: Double(max(0, min(1, (level + 80) / 70)))) { Text("Level") }
                             .gaugeStyle(.accessoryLinearCapacity).labelsHidden().frame(width: 120)
                     } else {
-                        Text(heard[index].map { $0 ? "Heard" : "Not heard" } ?? "Waiting").foregroundStyle(.secondary)
+                        Text(status(index)).foregroundStyle(.secondary)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -143,38 +149,63 @@ struct MicrophoneCheck: View {
             if case .missed(let index) = phase {
                 ProblemText(message: "Nothing clear reached the \(names[index].lowercased()) microphone. Check that a case or finger isn't covering it.")
             }
-            if case .failed(let message) = phase { ProblemText(message: message) }
+            if case .failed(let message, _) = phase { ProblemText(message: message) }
         } actions: {
             switch phase {
             case .ready: WideButton(title: "Start listening", prominent: true) { start() }
             case .listening: EmptyView()
             case .missed(let index):
                 WideButton(title: "Try again", prominent: true) { listen(from: index) }
-                WideButton(title: "It doesn't respond") { heard[index] = false; listen(from: index + 1) }
-            case .failed(let message):
-                WideButton(title: "Try again", prominent: true) { start() }
-                WideButton(title: "Can't test this now") { finish(.init(.couldNotTest, .measured, message)) }
+                WideButton(title: "It doesn't respond") { found[index] = .silent; listen(from: index + 1) }
+            case .failed(let message, let index):
+                WideButton(title: "Try again", prominent: true) { names.isEmpty ? start() : listen(from: index) }
+                WideButton(title: "Can't test this now") { finish(result(stoppedBy: message)) }
             }
         }
         .onDisappear { work?.cancel(); listener.stop() }
     }
 
     private func symbol(_ index: Int) -> String {
-        switch heard[index] {
-        case true?: "checkmark.circle.fill"
-        case false?: "xmark.circle.fill"
+        switch found[index] {
+        case .heard: "checkmark.circle.fill"
+        case .silent: "xmark.circle.fill"
+        case .refused: "questionmark.circle"
         case nil: "mic"
         }
+    }
+    private func status(_ index: Int) -> String {
+        switch found[index] {
+        case .heard: "Heard"
+        case .silent: "Not heard"
+        case .refused: "Couldn't test"
+        case nil: "Waiting"
+        }
+    }
+
+    /// One dead microphone is a problem, whatever happened with the others.
+    private func result(stoppedBy message: String? = nil) -> CheckResult {
+        let list = { (finding: Finding?) in names.indices.filter { found[$0] == finding }.map { names[$0] }.joined(separator: ", ") }
+        let heard = list(.heard), silent = list(.silent), untested = [list(.refused), list(nil)].filter { !$0.isEmpty }.joined(separator: ", ")
+        var notes: [String] = []
+        if !silent.isEmpty { notes.append("Not heard: \(silent).") }
+        if !heard.isEmpty { notes.append("Heard: \(heard).") }
+        if !untested.isEmpty { notes.append("Couldn't test: \(untested).") }
+        if let message { notes.append(message) }
+        let outcome: CheckResult.Outcome = !silent.isEmpty ? .problem : untested.isEmpty && message == nil ? .passed : .couldNotTest
+        return .init(outcome, .measured, notes.joined(separator: " "))
     }
 
     private func start() {
         work = Task {
-            guard await Listener.isAllowed() else { phase = .failed(AudioProblem.denied.message); return }
+            let isAllowed = await Listener.isAllowed()
+            // The check may have been closed while the question was open.
+            guard !Task.isCancelled else { return }
+            guard isAllowed else { phase = .failed(AudioProblem.denied.message, at: 0); return }
             do {
                 names = try listener.microphones()
-                heard = [:]
+                found = [:]
                 listen(from: 0)
-            } catch { fail(error) }
+            } catch { fail(error, at: 0) }
         }
     }
 
@@ -188,15 +219,14 @@ struct MicrophoneCheck: View {
                         if !Task.isCancelled { phase = .missed(index) }
                         return
                     }
-                    heard[index] = true
-                } catch { fail(error); return }
+                    found[index] = .heard
+                } catch let problem as AudioProblem where problem == .refused {
+                    found[index] = .refused
+                } catch { fail(error, at: index); return }
             }
             guard !Task.isCancelled else { return }
             listener.stop()
-            let dead = names.indices.filter { heard[$0] != true }.map { names[$0] }
-            finish(dead.isEmpty
-                ? .init(.passed, .measured, "Heard: \(names.joined(separator: ", ")).")
-                : .init(.problem, .measured, "Not heard: \(dead.joined(separator: ", "))."))
+            finish(result())
         }
     }
 
@@ -214,9 +244,9 @@ struct MicrophoneCheck: View {
         return false
     }
 
-    private func fail(_ error: Error) {
+    private func fail(_ error: Error, at index: Int) {
         guard !Task.isCancelled else { return }
         listener.stop()
-        phase = .failed((error as? AudioProblem ?? .failed).message)
+        phase = .failed((error as? AudioProblem ?? .failed).message, at: index)
     }
 }

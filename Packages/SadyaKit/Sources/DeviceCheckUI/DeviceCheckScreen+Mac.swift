@@ -4,7 +4,11 @@ import DeviceCheckCore
 import SwiftUI
 
 public struct DeviceCheckScreen: View {
-    @State private var model = DeviceCheckModel(items: CheckItem.mac(displays: Display.all.map(\.surface)))
+    @State private var model = DeviceCheckModel(items: Self.items)
+
+    private static var items: [CheckItem] {
+        CheckItem.mac(displays: Display.all.map(\.surface), hasSpeaker: MacAudio.hasBuiltInSpeaker, hasMicrophone: MacAudio.hasBuiltInMicrophone)
+    }
 
     public init() {}
 
@@ -19,7 +23,7 @@ public struct DeviceCheckScreen: View {
                     }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
-                model.setItems(CheckItem.mac(displays: Display.all.map(\.surface)))
+                model.setItems(Self.items, keepingFinished: true)
             }
     }
 }
@@ -41,13 +45,22 @@ struct Display {
     let screen: NSScreen
     let surface: Surface
 
+    /// The number each external display got when it was first seen, so a
+    /// result never moves to another display when one is unplugged.
+    @MainActor private static var numbers: [String: Int] = [:]
+
     @MainActor static var all: [Display] {
-        var external = 0
+        var seen: Set<String> = []
         return NSScreen.screens.map { screen in
             let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
             if let number, CGDisplayIsBuiltin(number) != 0 { return Display(screen: screen, surface: .builtIn) }
-            external += 1
-            return Display(screen: screen, surface: .external(external))
+            var key = number.flatMap { CGDisplayCreateUUIDFromDisplayID($0)?.takeRetainedValue() }
+                .map { CFUUIDCreateString(nil, $0) as String } ?? "display \(number ?? 0)"
+            // Two displays that claim to be the same one.
+            if !seen.insert(key).inserted { key += " \(number ?? 0)" }
+            let assigned = numbers[key] ?? numbers.count + 1
+            numbers[key] = assigned
+            return Display(screen: screen, surface: .external(assigned))
         }
     }
 }
@@ -57,9 +70,11 @@ private struct MacColorCheck: View {
     let surface: Surface
     let finish: Finish
     @State private var cover = ColorCover()
+    @State private var isMissing = false
 
     var body: some View {
         CheckPage(title: title, text: "Clean the display first. It fills with six plain colors, one at a time. Click or press Space for the next one, or Esc to stop. Look for dots that stay dark or stay lit, lines, and uneven patches. Brightness isn't changed.") {
+            if isMissing { ProblemText(message: "This display isn't connected.") }
             if cover.ended == .timedOut { ProblemText(message: "Stopped after a minute on one color, to protect the display.") }
         } actions: {
             if cover.ended == .finished {
@@ -74,8 +89,9 @@ private struct MacColorCheck: View {
     }
 
     private func show() {
-        guard let display = Display.all.first(where: { $0.surface == surface }) else { return }
-        cover.show(on: display.screen)
+        let display = Display.all.first { $0.surface == surface }
+        isMissing = display == nil
+        if let display { cover.show(on: display.screen) }
     }
 }
 
