@@ -46,9 +46,7 @@ private struct Home: View {
 
     var body: some View {
         NavigationSplitView {
-            List(Utility.allCases, selection: $selection) { utility in
-                Label(utility.title, systemImage: utility.symbol).help(utility.summary)
-            }
+            ToolSidebar(selection: $selection)
             .navigationSplitViewColumnWidth(min: 170, ideal: 200)
         } detail: {
             if let selection {

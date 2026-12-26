@@ -67,9 +67,11 @@ targets:
       - Apps/Mac/CableSources.swift
       - Apps/Mac/CableTesterModel.swift
       - Apps/Mac/CableStore.swift
+      - Apps/Mac/ToolSidebar.swift
       - Apps/Shared/JSONFile.swift
       - Apps/Shared/Sample.swift
     dependencies:
+      - { package: SadyaKit, product: SadyaCore }
       - { package: SadyaKit, product: CableCore }
       - { package: SadyaKit, product: CableTransport }
       - { package: SadyaKit, product: CableMac }
