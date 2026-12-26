@@ -26,6 +26,7 @@ targets:
     dependencies:
       - { package: SadyaKit, product: SadyaCore }
       - { package: SadyaKit, product: StayAwakeUI }
+      - { package: SadyaKit, product: DeviceCheckUI }
       - { package: SadyaKit, product: CableCore }
       - { package: SadyaKit, product: CableTransport }
       - { package: SadyaKit, product: CableMac }
@@ -36,6 +37,9 @@ targets:
         ENABLE_HARDENED_RUNTIME: YES
         # Off because the sandbox blocks macOS's own USB service for iPhones.
         ENABLE_APP_SANDBOX: NO
+        # The hardened runtime blocks the microphone without this.
+        ENABLE_RESOURCE_ACCESS_AUDIO_INPUT: YES
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Device Check listens for your voice to test the microphone. Nothing is recorded.
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
   SadyaUtiliPhone:
     type: application
@@ -44,6 +48,7 @@ targets:
     dependencies:
       - { package: SadyaKit, product: SadyaCore }
       - { package: SadyaKit, product: StayAwakeUI }
+      - { package: SadyaKit, product: DeviceCheckUI }
       - { package: SadyaKit, product: CableCore }
       - { package: SadyaKit, product: CableTransport }
     settings:
@@ -51,6 +56,8 @@ targets:
         PRODUCT_NAME: Sadya Util
         PRODUCT_MODULE_NAME: SadyaUtiliPhone
         TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Device Check listens for your voice to test each microphone. Nothing is recorded.
+        INFOPLIST_KEY_NSMotionUsageDescription: Device Check reads the air pressure sensor to test it. Nothing is saved.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight

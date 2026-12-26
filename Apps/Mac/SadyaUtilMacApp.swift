@@ -1,4 +1,5 @@
 import CableCore
+import DeviceCheckUI
 import SadyaCore
 import StayAwakeUI
 import SwiftUI
@@ -66,6 +67,8 @@ private struct UtilityScreen: View {
                 }
         case .stayAwake:
             StayAwakeScreen()
+        case .deviceCheck:
+            DeviceCheckScreen()
         }
     }
 }
