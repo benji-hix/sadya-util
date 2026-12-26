@@ -102,6 +102,13 @@ private struct MacColorCheck: View {
             }
         }
         .onDisappear { cover.close(.stopped) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            // macOS moves the colors to another display when theirs goes away.
+            if !Display.all.contains(where: { $0.surface == surface }) {
+                cover.close(.stopped)
+                isMissing = true
+            }
+        }
     }
 
     private func show() {
