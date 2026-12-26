@@ -55,8 +55,9 @@ final class TagModel {
         problem = nil
         defer { isBusy = false }
         do { try await work() } catch let error as TagProblem {
-            problem = error == .cancelled ? nil : error.message
-        } catch { problem = TagProblem.lostContact(whileWriting: false).message }
+            // What was shown may not be the tag in hand any more.
+            if error != .cancelled { problem = error.message; contents = nil; justWritten = false }
+        } catch { problem = TagProblem.lostContact(whileWriting: false).message; contents = nil; justWritten = false }
     }
 
     private static var defaultReader: any TagReading {

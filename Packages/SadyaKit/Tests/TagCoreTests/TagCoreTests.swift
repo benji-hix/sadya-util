@@ -118,3 +118,20 @@ private func tag(_ records: [TagRecord] = [], capacity: Int = 492, writable: Boo
     #expect(tag(note.records(includingText: true) + [.text("Mine")]).others == ["Text: Mine"])
     #expect(tag([.text("Mine")] + note.records(includingText: false)).others == ["Text: Mine"])
 }
+
+@Test func textThatOnlyStartsLikeTheNoteIsNotOurs() {
+    let note = TagNote(kind: .device, name: "Router")
+    #expect(tag(note.records(includingText: false) + [.text("Router admin page")]).others == ["Text: Router admin page"])
+}
+
+@Test func textCopyIsKnownInAnyTimeZone() throws {
+    let note = TagNote(cable())
+    for name in ["Pacific/Kiritimati", "America/Los_Angeles", "Pacific/Pago_Pago"] {
+        #expect(note.isTextCopy(.text(note.plainText(in: try #require(TimeZone(identifier: name))))))
+    }
+}
+
+@Test func dataBesideANewerNoteIsReported() {
+    let newer = TagRecord(format: 4, type: TagNote.type, payload: Data([2]))
+    #expect(tag([newer, .text("Mine")]).others == ["Text: Mine"])
+}

@@ -63,6 +63,7 @@ private struct TagContentsSections: View {
             if let test = note.test { savedCable(note, test) }
         case .newer:
             Section { Text("Written by a newer version of Sadya Util. Update the app to read it.") } header: { Text("This tag") } footer: { lockedNote }
+            if !contents.others.isEmpty { lines(contents.others, title: "Also on this tag") }
         case .foreign(let records):
             lines(records, title: "This tag")
         }
@@ -137,6 +138,8 @@ private struct TagEditor: View {
     @State private var name: String
     @State private var details: String
     @State private var test: TagNote.Test?
+    /// The name that came with the test result, not typed by the person.
+    @State private var filledName: String
     @Environment(\.dismiss) private var dismiss
 
     init(draft: Draft, records: [CableRecord], model: TagModel) {
@@ -148,6 +151,7 @@ private struct TagEditor: View {
         _name = State(initialValue: draft.note.name)
         _details = State(initialValue: draft.note.details)
         _test = State(initialValue: draft.note.test)
+        _filledName = State(initialValue: draft.note.test == nil ? "" : draft.note.name)
     }
 
     private var note: TagNote { TagNote(kind: kind, name: name, details: details, test: kind == .cable ? test : nil) }
@@ -173,7 +177,7 @@ private struct TagEditor: View {
             }
             .navigationTitle(isChange ? "Change this tag" : "Write a tag")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(model.isBusy) } }
             .alert("Replace what's on this tag?", isPresented: isAsking, presenting: model.pending) { pending in
                 Button("Replace", role: .destructive) { write(replacing: pending.found) }
                 Button("Cancel", role: .cancel) {}
@@ -211,8 +215,7 @@ private struct TagEditor: View {
         Binding(get: { test?.cableID }, set: { id in
             guard let id else { test = nil; return }
             guard let record = records.first(where: { $0.id == id }) else { return }
-            let isTyped = !name.isEmpty && !records.contains { $0.name == name }
-            if !isTyped { name = record.name }
+            if name.isEmpty || name == filledName { name = record.name; filledName = record.name }
             test = TagNote.Test(record)
         })
     }
@@ -229,9 +232,9 @@ private struct TagEditor: View {
     private static func describe(_ found: TagContents) -> String {
         switch found.meaning {
         case .blank: "nothing"
-        case .unreadable: "something that can't be read"
+        case .unreadable: "something that can't be read. Unreadable tags all look the same to this app, so use the same tag"
         case .note(let note): (["\u{201C}\(note.name)\u{201D}"] + found.others).joined(separator: ", ")
-        case .newer: "a note from a newer version of Sadya Util"
+        case .newer: (["a note from a newer version of Sadya Util"] + found.others).joined(separator: ", ")
         case .foreign(let lines): lines.joined(separator: ", ")
         }
     }

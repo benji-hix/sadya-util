@@ -98,6 +98,13 @@ public struct TagNote: Hashable, Sendable {
         return lines.joined(separator: "\n")
     }
 
+    /// Whether `record` is the text copy of this note, written in any time zone.
+    func isTextCopy(_ record: TagRecord) -> Bool {
+        [-12, 0, 14].contains { hours in
+            TimeZone(secondsFromGMT: hours * 3600).map { record == .text(plainText(in: $0)) } == true
+        }
+    }
+
     enum Decoded: Equatable { case note(TagNote), newer, damaged }
 
     static func decode(_ record: TagRecord) -> Decoded? {

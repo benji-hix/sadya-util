@@ -35,13 +35,16 @@ public struct TagContents: Hashable, Sendable {
 
     /// What sits beside our note, one line for each record. Our own text copy doesn't count.
     public var others: [String] {
-        guard case .note(let note) = meaning, let ours = records.firstIndex(where: { TagNote.decode($0) != nil }) else { return [] }
+        switch meaning { case .note, .newer: break; default: return [] }
+        guard let ours = records.firstIndex(where: { TagNote.decode($0) != nil }) else { return [] }
         return records.enumerated().compactMap { index, record in
-            let isCopy = index == ours + 1 && record.summary.hasPrefix("Text: \(note.name)")
-            return index == ours || isCopy || record.format == 0 ? nil : record.summary
+            if index == ours || record.format == 0 { return nil }
+            if index == ours + 1, case .note(let note) = meaning, note.isTextCopy(record) { return nil }
+            return record.summary
         }
     }
 
+    /// Unreadable tags all look the same here, so the app says so when it asks.
     func holdsTheSame(as other: TagContents) -> Bool {
         records == other.records && isUnreadable == other.isUnreadable
     }

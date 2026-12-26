@@ -16,7 +16,7 @@ enum TagWriteResult: Sendable, Equatable {
 }
 
 enum TagProblem: Error, Equatable {
-    case cancelled, timedOut, busy, notAllowed, turnedOff, notFormatted, readOnly
+    case cancelled, timedOut, busy, notAllowed, turnedOff, notFormatted, readOnly, refused
     case tooSmall(needed: Int, capacity: Int)
     /// The tag moved away. When writing, it may hold only part of the note.
     case lostContact(whileWriting: Bool)
@@ -30,6 +30,7 @@ enum TagProblem: Error, Equatable {
         case .turnedOff: "NFC is off. Turn off Airplane Mode and try again."
         case .notFormatted: "This tag isn't set up for notes, so it can't be used here. Bank cards, passes and some keys are like this."
         case .readOnly: "This tag is locked, so it can't be changed. Use another tag."
+        case .refused: "The tag refused the change, so it may be protected or worn out. Scan it to see what it holds, or use another tag."
         case .tooSmall(let needed, let capacity):
             "This note needs \(needed) bytes and the tag holds \(capacity). Shorten the name or details, or use a bigger tag."
         case .lostContact(whileWriting: false): "The tag moved away too soon. Hold the iPhone still and try again."
@@ -190,7 +191,13 @@ private final class TagSession: NSObject, NFCNDEFReaderSessionDelegate, @uncheck
         case .write(let records):
             isWriting = true
             tag.writeNDEF(NFCNDEFMessage(records: records.map(NFCNDEFPayload.init))) { [self] error in
-                if error != nil { return fail(.lostContact(whileWriting: true)) }
+                switch (error as? NFCReaderError)?.code {
+                case nil where error == nil: break
+                case .ndefReaderSessionErrorTagNotWritable: return fail(.readOnly)
+                case .ndefReaderSessionErrorTagSizeTooSmall: return fail(.tooSmall(needed: records.size, capacity: contents.capacity))
+                case .ndefReaderSessionErrorTagUpdateFailure where tag.isAvailable: return fail(.refused)
+                default: return fail(.lostContact(whileWriting: true))
+                }
                 // Read it back, so "written" means the tag really holds it.
                 self.contents(of: tag, capacity: contents.capacity, isWritable: true) { [self] now in
                     guard now.records == records else { return fail(.lostContact(whileWriting: true)) }
