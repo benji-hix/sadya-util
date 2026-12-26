@@ -72,7 +72,7 @@ private func makeSender(_ networks: [JoinedNetwork], tries: Int = 1, patient: In
     let report = try await sender.wake(mac, at: IPv4Address("192.0.2.7"))
     #expect(report == WakeReport(broadcast: .sent, direct: .sent, isAddressNearby: true))
     #expect(wire.log.map(\.to) == ["192.0.2.255", "198.51.100.255", "192.0.2.7"])
-    #expect(wire.log.map(\.interface) == [4, 7, 0])
+    #expect(wire.log.map(\.interface) == [4, 7, 4])
 }
 
 @Test func reportsEachWaySeparately() async throws {
@@ -85,7 +85,7 @@ private func makeSender(_ networks: [JoinedNetwork], tries: Int = 1, patient: In
 @Test func keepsTryingWhileTheQuestionIsAnswered() async throws {
     let (sender, wire) = makeSender([home], tries: 2, patient: 6) { _, count in count < 5 ? .failed(EHOSTUNREACH) : .sent }
     #expect(try await sender.wake(mac, at: nil).broadcast == .sent)
-    #expect(wire.log.count == 5)
+    #expect(wire.log.count == 6) // four refused, then the usual two
 }
 
 @Test func oneBroadcastThatGotOutCounts() async throws {
@@ -93,17 +93,32 @@ private func makeSender(_ networks: [JoinedNetwork], tries: Int = 1, patient: In
     #expect(try await sender.wake(mac, at: nil).broadcast == .sent)
 }
 
-/// The system accepts packets at first, then says nobody is there.
-@Test func lastTryDecidesForTheAddress() async throws {
+/// The system accepts packets at first, says nobody is there, then accepts them again.
+@Test func hostDownIsRemembered() async throws {
     let (sender, wire) = makeSender([home], tries: 2, patient: 6) { to, _ in
         to == home.broadcast ? .failed(EACCES) : .sent
     }
     #expect(try await sender.wake(mac, at: IPv4Address("192.0.2.7")).direct == .sent)
     #expect(wire.log.count == 12)
     let (late, _) = makeSender([home], tries: 2, patient: 6) { to, count in
-        to == home.broadcast ? .failed(EACCES) : count < 11 ? .sent : .failed(EHOSTDOWN)
+        to == home.broadcast ? .failed(EACCES) : count == 6 ? .failed(EHOSTDOWN) : .sent
     }
     #expect(try await late.wake(mac, at: IPv4Address("192.0.2.7")).direct == .failed(EHOSTDOWN))
+}
+
+@Test func theComputersOwnNetworkDecides() async throws {
+    let other = JoinedNetwork(interface: 7, address: IPv4Address("198.51.100.9")!, mask: 0xFFFF_FF00)
+    let (sender, _) = makeSender([other, home]) { to, _ in to == other.broadcast ? .sent : .failed(ENETDOWN) }
+    #expect(try await sender.wake(mac, at: IPv4Address("192.0.2.7")).broadcast == .failed(ENETDOWN))
+    #expect(try await sender.wake(mac, at: nil).broadcast == .sent)
+}
+
+@Test func nothingGoesOutAfterTheTimeLimit() async throws {
+    var (sender, wire) = makeSender([home], tries: 50) { _, _ in .sent }
+    sender.pause = .milliseconds(20)
+    sender.timeLimit = .milliseconds(1)
+    #expect(try await sender.wake(mac, at: nil).wasSent)
+    #expect(wire.log.count == 1)
 }
 
 @Test func noNetworkSendsNothingAndGivesUpEarly() async throws {

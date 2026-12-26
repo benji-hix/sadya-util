@@ -4,9 +4,7 @@ import WakeCore
 struct WakeScreen: View {
     private var store = WakeStore.shared
     @State private var editing: Draft?
-    @State private var sending: WakeComputer.ID?
-    @State private var result: (id: WakeComputer.ID, text: WakeText)?
-    @State private var task: Task<Void, Never>?
+    private var waker = Waker.shared
 
     var body: some View {
         Form {
@@ -27,7 +25,6 @@ struct WakeScreen: View {
         .formStyle(.grouped)
         .navigationTitle("Wake-on-LAN")
         .sheet(item: $editing) { WakeEditor(draft: $0, store: store) }
-        .onDisappear { task?.cancel() }
     }
 
     private func row(_ computer: WakeComputer) -> some View {
@@ -44,14 +41,14 @@ struct WakeScreen: View {
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Edit \(computer.name)")
-                Button { wake(computer) } label: {
-                    if sending == computer.id { ProgressView().controlSize(.small) } else { Text("Wake") }
+                Button { waker.wake(computer) } label: {
+                    if waker.sending == computer.id { ProgressView().controlSize(.small) } else { Text("Wake") }
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(sending != nil)
-                .accessibilityLabel(sending == computer.id ? "Sending to \(computer.name)" : "Wake \(computer.name)")
+                .disabled(waker.sending != nil)
+                .accessibilityLabel(waker.sending == computer.id ? "Sending to \(computer.name)" : "Wake \(computer.name)")
             }
-            if let result, result.id == computer.id {
+            if let result = waker.result, result.id == computer.id {
                 Label(result.text.message, systemImage: result.text.isGood ? "checkmark.circle" : "exclamationmark.triangle")
                     .font(.callout)
                     .foregroundStyle(result.text.isGood ? Color.secondary : Color.orange)
@@ -69,11 +66,20 @@ struct WakeScreen: View {
             #endif
         }
     }
+}
 
-    private func wake(_ computer: WakeComputer) {
+/// Lives outside the screen, so leaving it doesn't stop the packets.
+@MainActor @Observable
+private final class Waker {
+    static let shared = Waker()
+    private(set) var sending: WakeComputer.ID?
+    private(set) var result: (id: WakeComputer.ID, text: WakeText)?
+
+    func wake(_ computer: WakeComputer) {
+        guard sending == nil else { return }
         sending = computer.id
         result = nil
-        task = Task {
+        Task {
             defer { sending = nil }
             guard let report = try? await WakeSender().wake(computer.mac, at: computer.address) else { return }
             let text = WakeText(report, on: .current)
@@ -120,11 +126,15 @@ private struct WakeEditor: View {
             Form {
                 Section { TextField("Name", text: $draft.name) }
                 Section {
-                    TextField("MAC address", text: $draft.mac, prompt: Text(verbatim: "00:00:5E:00:53:01"))
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.characters)
-                        #endif
+                    LabeledContent("MAC address") {
+                        TextField("MAC address", text: $draft.mac, prompt: Text(verbatim: "00:00:5E:00:53:01"))
+                            .labelsHidden()
+                            .multilineTextAlignment(.trailing)
+                            .autocorrectionDisabled()
+                            #if os(iOS)
+                            .textInputAutocapitalization(.characters)
+                            #endif
+                    }
                 } footer: {
                     if draft.macProblem {
                         Text("This isn't a full MAC address. It has 12 characters, 0 to 9 and A to F.").foregroundStyle(.orange)
@@ -133,11 +143,15 @@ private struct WakeEditor: View {
                     }
                 }
                 Section {
-                    TextField("IP address (optional)", text: $draft.address, prompt: Text(verbatim: "192.0.2.10"))
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .keyboardType(.numbersAndPunctuation)
-                        #endif
+                    LabeledContent("IP address (optional)") {
+                        TextField("IP address (optional)", text: $draft.address, prompt: Text(verbatim: "192.0.2.10"))
+                            .labelsHidden()
+                            .multilineTextAlignment(.trailing)
+                            .autocorrectionDisabled()
+                            #if os(iOS)
+                            .keyboardType(.numbersAndPunctuation)
+                            #endif
+                    }
                 } footer: {
                     if draft.addressProblem {
                         Text("This isn't a computer's IPv4 address, such as 192.0.2.10.").foregroundStyle(.orange)

@@ -33,34 +33,56 @@ public struct WakeSender: Sendable {
     var networks: @Sendable () -> [JoinedNetwork] = { JoinedNetwork.current() }
     /// Packet, destination, interface to leave by (0 for any).
     var send: @Sendable ([UInt8], IPv4Address, UInt32) -> SendOutcome = { sendPacket($0, to: $1, port: port, interface: $2) }
-    /// UDP can lose packets, so the packet always goes out a few times.
+    /// UDP can lose packets, so a broadcast that works goes out this many times.
     var tries = 4
-    /// Used until a broadcast gets through. It leaves time to answer the Local
-    /// Network question, and for the system to report that nothing answers at
-    /// the saved IP address, which takes it several seconds.
+    /// Used until broadcasts get through. It leaves time to answer the Local
+    /// Network question, and for the system to notice that nothing answers at
+    /// the saved IP address, which takes it a few seconds.
     var patientTries = 12
     var pause: Duration = .seconds(1)
+    /// Nothing goes out later than this, even if iOS paused the app meanwhile.
+    var timeLimit: Duration = .seconds(20)
 
     public init() {}
 
-    /// One broadcast that got out is enough. For the IP address the last try
-    /// decides, because the system accepts packets before it knows whether
-    /// anything is there.
     public func wake(_ mac: MACAddress, at address: IPv4Address?) async throws -> WakeReport {
-        var report = WakeReport(broadcast: nil, direct: nil, isAddressNearby: nil)
+        let clock = ContinuousClock()
+        let end = clock.now + timeLimit
+        var broadcast, direct: SendOutcome?
+        var isNearby = address.map { _ in false }
+        var goodBroadcasts = 0
+
         for attempt in 0..<max(tries, patientTries) {
+            if attempt > 0 {
+                try await Task.sleep(for: pause)
+                guard clock.now < end else { break }
+            }
             // Without a network or an address, waiting longer can't help.
-            if attempt >= tries, report.broadcast == .sent || (report.broadcast, report.direct) == (nil, nil) { break }
-            if attempt > 0 { try await Task.sleep(for: pause) }
+            if goodBroadcasts >= tries || (attempt >= tries && broadcast == nil && direct == nil) { break }
+
             let networks = networks()
-            let broadcasts = networks.map { send(mac.magicPacket, $0.broadcast, $0.interface) }
-            report = WakeReport(
-                broadcast: report.broadcast == .sent || broadcasts.contains(.sent) ? .sent : broadcasts.first,
-                direct: address.map { send(mac.magicPacket, $0, 0) },
-                isAddressNearby: address.map { address in networks.contains { $0.contains(address) } }
-            )
+            let home = address.flatMap { address in networks.first { $0.contains(address) } }
+            if home != nil { isNearby = true }
+
+            let results = networks.map { (network: $0, outcome: send(mac.magicPacket, $0.broadcast, $0.interface)) }
+            // If we know which network the computer is on, only that one counts.
+            let relevant = results.filter { home == nil || $0.network == home }.map(\.outcome)
+            if relevant.contains(.sent) {
+                broadcast = .sent
+                goodBroadcasts += 1
+            } else if broadcast != .sent {
+                broadcast = relevant.first
+            }
+
+            if let address {
+                // Its own network's interface, so a VPN can't take the packet.
+                let outcome = send(mac.magicPacket, address, home?.interface ?? 0)
+                // After "host down" the system accepts packets again while it
+                // looks once more, so a later success means nothing.
+                if direct != .failed(EHOSTDOWN) { direct = outcome }
+            }
         }
-        return report
+        return WakeReport(broadcast: broadcast, direct: direct, isAddressNearby: isNearby)
     }
 }
 
