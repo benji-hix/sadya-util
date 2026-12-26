@@ -16,6 +16,7 @@ settings:
     PRODUCT_BUNDLE_IDENTIFIER: com.benjihix.sadyautil
     GENERATE_INFOPLIST_FILE: YES
     INFOPLIST_KEY_CFBundleDisplayName: Sadya Util
+    INFOPLIST_KEY_NSLocalNetworkUsageDescription: Sadya Util uses your network only for the network tools you start, such as waking a computer.
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
 targets:
@@ -26,6 +27,7 @@ targets:
     dependencies:
       - { package: SadyaKit, product: SadyaCore }
       - { package: SadyaKit, product: StayAwakeUI }
+      - { package: SadyaKit, product: WakeCore }
       - { package: SadyaKit, product: CableCore }
       - { package: SadyaKit, product: CableTransport }
       - { package: SadyaKit, product: CableMac }
@@ -44,6 +46,7 @@ targets:
     dependencies:
       - { package: SadyaKit, product: SadyaCore }
       - { package: SadyaKit, product: StayAwakeUI }
+      - { package: SadyaKit, product: WakeCore }
       - { package: SadyaKit, product: CableCore }
       - { package: SadyaKit, product: CableTransport }
     settings:
@@ -65,7 +68,10 @@ targets:
       - Apps/Mac/CableStore.swift
       - Apps/Shared/JSONFile.swift
       - Apps/Shared/Sample.swift
+      - Apps/Shared/WakeStore.swift
+      - Apps/Shared/WakeText.swift
     dependencies:
+      - { package: SadyaKit, product: WakeCore }
       - { package: SadyaKit, product: CableCore }
       - { package: SadyaKit, product: CableTransport }
       - { package: SadyaKit, product: CableMac }

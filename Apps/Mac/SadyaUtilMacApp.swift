@@ -66,6 +66,7 @@ private struct UtilityScreen: View {
                 }
         case .stayAwake:
             StayAwakeScreen()
+        case .wakeOnLAN: WakeScreen()
         }
     }
 }

@@ -21,6 +21,16 @@ Keeps an iPhone's screen on while you develop. Turn it on in the iPhone app and 
 - It lets the iPhone lock if it gets hot, or if the battery reaches 20% while unplugged.
 - The iPhone stays unlocked while it is on, so anyone nearby can use it.
 
+## Wake-on-LAN
+
+Wakes a sleeping computer on your network. Save its MAC address once, then press Wake.
+
+- The Mac app sends to the whole network, which is the usual way to do this.
+- iOS allows that only for apps with Apple's [multicast entitlement](https://developer.apple.com/contact/request/networking-multicast), which this app doesn't have yet. Until then, the iPhone app can only send to the computer's saved IP address. That may stop working once the computer has been asleep for a while.
+- Computers don't reply to a wake packet, so the app says "sent", never "woken".
+- Wake-on-LAN must be turned on in the computer first, and works best over a network cable.
+- Both apps need the Local Network permission. Saved computers stay on the device.
+
 ## Safety
 
 - The Mac app only reads values macOS already publishes. It installs no drivers, needs no administrator rights and changes no settings on the port, charger or cable.
