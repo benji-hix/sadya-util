@@ -21,7 +21,7 @@ public struct StayAwakeScreen: View {
     public var body: some View {
         Form {
             Section("On the iPhone") {
-                Text("Open Sadya Util on the iPhone and turn on Stay Awake. It works while that screen is showing. A Mac has no supported way to do this for the iPhone.")
+                Text("Open Sadya Util on the iPhone and turn on Stay Awake. It works while that screen is showing, including in Split View on iPhone Duo. A Mac has no supported way to do this for the iPhone.")
             }
             Section("While your own app is on the screen") {
                 Text("Add this to the top view of the app you're building. It keeps the screen on in debug builds only, so it never reaches your users.")

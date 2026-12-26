@@ -62,7 +62,7 @@ public struct StayAwakeScreen: View {
             }
 
             Section("Using another app") {
-                Text("iOS only lets this work while Stay Awake is on the screen. On iPhone Duo, try it in Split View beside the app you're testing.")
+                Text("iOS only lets this work while Stay Awake is on the screen. On iPhone Duo, that includes Split View, so you can keep it beside the app you're testing.")
                 Text("To test an app full screen, go to Settings > Display & Brightness > Auto-Lock and choose Never. Change it back when you finish.")
             }
 

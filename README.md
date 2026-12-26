@@ -15,7 +15,7 @@ Connect a cable between a Mac and an iPhone. The Mac reads what its port reports
 
 Keeps an iPhone's screen on while you develop. Turn it on in the iPhone app and leave that screen showing.
 
-- iOS gives this control only to an app that is on the screen. When another app fills the screen, the iPhone locks as usual. For that, set Auto-Lock to Never in the iPhone's Settings, or add the debug-only code shown in the Mac app to the app you're building.
+- iOS gives this control only to an app that is on the screen. On iPhone Duo, that includes Split View, so it can sit beside the app you're testing. When another app fills the screen, the iPhone locks as usual. For that, set Auto-Lock to Never in the iPhone's Settings, or add the debug-only code shown in the Mac app to the app you're building.
 - It starts off every time, and stops after 4 hours unless you choose another limit.
 - The screen goes dark after a minute, with small moving text, to protect the display.
 - It lets the iPhone lock if it gets hot, or if the battery reaches 20% while unplugged.
