@@ -79,6 +79,11 @@ struct NetworkCoreTests {
     @Test(arguments: ["", "   ", "two words", "a..b", "192.0.2.256", "10.1", "-", "https://"].filter { $0 != "-" })
     func badHosts(text: String) { #expect(HostInput.host(from: text) == nil) }
 
+    @Test func localNames() {
+        for name in ["printer.local", "printer.local.", "Printer.LOCAL"] { #expect(HostInput.isLocalName(name)) }
+        for name in ["example.com", "local.example", "notlocal"] { #expect(!HostInput.isLocalName(name)) }
+    }
+
     @Test func ports() throws {
         #expect(try PortInput.ports(from: "443, 22 80-82,80") == [22, 80, 81, 82, 443])
         #expect(try PortInput.ports(from: "1-100").count == 100)

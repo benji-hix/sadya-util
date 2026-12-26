@@ -22,6 +22,15 @@ public enum HostInput {
     }
 }
 
+extension HostInput {
+    /// Names ending in .local are found on the local network, so looking one
+    /// up needs Apple's permission.
+    public static func isLocalName(_ host: String) -> Bool {
+        let name = host.lowercased()
+        return (name.hasSuffix(".") ? String(name.dropLast()) : name).hasSuffix(".local")
+    }
+}
+
 /// A list of ports such as `22, 80, 8000-8010`.
 public enum PortInput {
     public static let limit = 100

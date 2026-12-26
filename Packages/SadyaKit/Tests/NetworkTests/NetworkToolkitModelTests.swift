@@ -75,6 +75,19 @@ struct NetworkToolkitModelTests {
         #expect(model.scan?.devices.count == 4 && model.didFinishScan)
     }
 
+    @Test func aScanFollowsANetworkThatChangedSinceOpening() async {
+        nonisolated(unsafe) var current: [LocalNetwork] = []
+        let model = model { $0.networks = { current } }
+        #expect(model.network == nil)
+        for address in ["192.0.2.10", "198.51.100.10"] {
+            current = [LocalNetwork(interface: "en0", address: IPAddress(address)!, prefixLength: 24)]
+            model.start(.devices)
+            await model.finish()
+            #expect(model.network?.address.description == address)
+            #expect(model.didFinishScan && model.scan != nil)
+        }
+    }
+
     @Test func noNetworkIsExplained() async {
         let model = model { $0.networks = { [] } }
         model.start(.devices)

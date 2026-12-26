@@ -101,6 +101,8 @@ final class NetworkToolkitModel {
 
     func start(_ tool: NetworkTool) {
         stop()
+        // Before the run begins, because a changed network stops the current run.
+        if tool == .devices { refreshNetworks() }
         problems[tool] = nil
         run += 1
         let current = run
@@ -152,7 +154,7 @@ final class NetworkToolkitModel {
         dnsResults = []; dnsTarget = nil
         guard let host = typedHost(for: .dns) else { return }
         let address = IPAddress(host)
-        if host.lowercased().hasSuffix(".local") { await permission() }
+        if HostInput.isLocalName(host) { await permission() }
         guard !Task.isCancelled else { return }
         dnsTarget = host
         let name = address?.reverseName ?? host
@@ -197,7 +199,6 @@ final class NetworkToolkitModel {
 
     private func runScan() async {
         clearScan()
-        refreshNetworks()
         guard let network else {
             problems[.devices] = "This device isn't on a network that can be scanned. Connect to Wi-Fi or Ethernet and try again."
             return
@@ -222,7 +223,7 @@ final class NetworkToolkitModel {
     private func target(for tool: NetworkTool) async -> (name: String, address: IPAddress)? {
         guard let host = typedHost(for: tool) else { return nil }
         // Looking up a .local name needs the permission too.
-        if host.lowercased().hasSuffix(".local") { await permission() }
+        if HostInput.isLocalName(host) { await permission() }
         guard !Task.isCancelled else { return nil }
         let addresses: [IPAddress]
         do { addresses = try await sources.addresses(host) } catch {

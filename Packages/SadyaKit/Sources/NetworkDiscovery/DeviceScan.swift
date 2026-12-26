@@ -86,7 +86,9 @@ public enum DeviceScan {
 
     private static func addNames(to collector: Collector) async {
         await withTaskGroup(of: Void.self) { group in
-            for address in await collector.unnamed() {
+            var left = await collector.unnamed().makeIterator()
+            func next() {
+                guard !Task.isCancelled, let address = left.next() else { return }
                 group.addTask {
                     if case .records(let records) = await DNSService.lookup(address.reverseName, .ptr, timeout: 3),
                        let name = records.last(where: { $0.type == .ptr })?.value {
@@ -94,6 +96,9 @@ public enum DeviceScan {
                     }
                 }
             }
+            // Each lookup holds a system connection, and an app has few of those.
+            for _ in 0..<16 { next() }
+            while await group.next() != nil { next() }
         }
     }
 
